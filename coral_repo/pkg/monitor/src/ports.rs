@@ -1,10 +1,10 @@
 //! Forks dedicated background TCP & UDP forwarder processes (keeping the parent
 //! single-threaded for POSIX-safe `fork`/`unshare`) and stops them when dropped.
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use coral_net::{PortMapping, PortProtocol};
 use coral_runtime::StateStore;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::net::{Shutdown, SocketAddr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -29,6 +29,7 @@ fn wait_for_bridge_pid(is_bridge_net: bool, state_root: &Path, cid: &str) -> Opt
 }
 
 fn fork_proxy_child(run: impl FnOnce()) -> Result<i32> {
+    let parent_pid = std::process::id() as i32;
     let pid = unsafe { libc::fork() };
     if pid < 0 {
         return Err(anyhow::anyhow!(
@@ -37,6 +38,17 @@ fn fork_proxy_child(run: impl FnOnce()) -> Result<i32> {
         ));
     }
     if pid == 0 {
+        // A monitor killed with SIGKILL never runs `Drop for ForkedPortProxies`, so the
+        // forwarder would survive and keep the host port bound for the rest of the boot.
+        // Tie the child's lifetime to its parent instead.
+        unsafe {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong);
+        }
+        // The parent may have died between `fork` and `prctl`, in which case the signal was
+        // already missed and `getppid` no longer points at it.
+        if unsafe { libc::getppid() } != parent_pid {
+            unsafe { libc::_exit(1) };
+        }
         run();
         unsafe { libc::_exit(0) };
     }
@@ -51,45 +63,57 @@ impl ForkedPortProxies {
         container_id: &str,
     ) -> Result<Self> {
         let mut pids = Vec::new();
+        let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
         for raw in specs {
-            let pm = PortMapping::parse(raw)?;
-            if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
-                continue;
-            }
-            let listen_addr = format!("{}:{}", pm.bind_ip, pm.host_port);
-            let container_port = pm.container_port;
-            let state_root_buf = state_root.to_path_buf();
-            let cid_str = container_id.to_string();
+            for pm in PortMapping::parse_many(raw)? {
+                // Docker rejects `-p 8080:80 -p 8080:81` up front; catching it here gives a clear
+                // message instead of a bind failure after the container is already running.
+                if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
+                    bail!(
+                        "host port {}:{}/{} is published more than once",
+                        pm.bind_ip,
+                        pm.host_port,
+                        pm.protocol
+                    );
+                }
+                if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
+                    continue;
+                }
+                let listen_addr = format!("{}:{}", pm.bind_ip, pm.host_port);
+                let container_port = pm.container_port;
+                let state_root_buf = state_root.to_path_buf();
+                let cid_str = container_id.to_string();
 
-            let pid = match pm.protocol {
-                PortProtocol::Tcp => {
-                    let listener = TcpListener::bind(&listen_addr)
-                        .with_context(|| format!("bind TCP port forwarder on {listen_addr}"))?;
-                    fork_proxy_child(move || {
-                        run_tcp_proxy_loop(
-                            listener,
-                            is_bridge_net,
-                            state_root_buf,
-                            cid_str,
-                            container_port,
-                        );
-                    })?
-                }
-                PortProtocol::Udp => {
-                    let host_sock = UdpSocket::bind(&listen_addr)
-                        .with_context(|| format!("bind UDP port forwarder on {listen_addr}"))?;
-                    fork_proxy_child(move || {
-                        run_udp_proxy_loop(
-                            host_sock,
-                            is_bridge_net,
-                            state_root_buf,
-                            cid_str,
-                            container_port,
-                        );
-                    })?
-                }
-            };
-            pids.push(pid);
+                let pid = match pm.protocol {
+                    PortProtocol::Tcp => {
+                        let listener = TcpListener::bind(&listen_addr)
+                            .with_context(|| format!("bind TCP port forwarder on {listen_addr}"))?;
+                        fork_proxy_child(move || {
+                            run_tcp_proxy_loop(
+                                listener,
+                                is_bridge_net,
+                                state_root_buf,
+                                cid_str,
+                                container_port,
+                            );
+                        })?
+                    }
+                    PortProtocol::Udp => {
+                        let host_sock = UdpSocket::bind(&listen_addr)
+                            .with_context(|| format!("bind UDP port forwarder on {listen_addr}"))?;
+                        fork_proxy_child(move || {
+                            run_udp_proxy_loop(
+                                host_sock,
+                                is_bridge_net,
+                                state_root_buf,
+                                cid_str,
+                                container_port,
+                            );
+                        })?
+                    }
+                };
+                pids.push(pid);
+            }
         }
         Ok(Self { pids })
     }

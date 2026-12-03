@@ -71,6 +71,7 @@ pub(crate) fn dispatch(cli: Cli) -> Result<ExitCode> {
         Commands::Inspect(args) => containers::inspect(&ctx, args),
         Commands::Cp(args) => containers::cp(&ctx, args),
         Commands::Ps => containers::ps(&ctx),
+        Commands::Port(args) => containers::port(&ctx, args),
         Commands::Logs(args) => containers::logs(&ctx, args),
         Commands::Exec(args) => containers::exec(&ctx, args),
         Commands::Stop(args) => containers::stop(&ctx, args),

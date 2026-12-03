@@ -1,4 +1,5 @@
-//! Human-readable CLI value parsers (`4G`, `512m`, `128`) and `--pull` policy helpers.
+//! Human-readable CLI value parsers (`4G`, `512m`, `128`), `--pull` policy helpers and the
+//! shared port-display formatter used by `coral ps` / `coral port`.
 
 use clap::ValueEnum;
 
@@ -60,6 +61,35 @@ pub fn parse_memory_mb(raw: &str) -> Result<i64, String> {
     Ok(mb.round() as i64)
 }
 
+/// Docker-style `PORTS` cell for `coral ps`: `0.0.0.0:8080->80/tcp`.
+///
+/// Ranges expand, and long lists are truncated to two entries plus a `+N` remainder so a wide
+/// publish range cannot blow up the table.
+pub fn ports_label(specs: &[String]) -> String {
+    let mut rendered: Vec<String> = Vec::new();
+    for raw in specs {
+        match coral_net::PortMapping::parse_many(raw) {
+            Ok(list) => rendered.extend(list.iter().map(ToString::to_string)),
+            // Keep an unparsable spec visible instead of hiding it.
+            Err(_) => rendered.push(raw.clone()),
+        }
+    }
+    match rendered.len() {
+        0 => "-".to_string(),
+        n if n <= 2 => rendered.join(","),
+        n => format!("{},+{}", rendered[..2].join(","), n - 2),
+    }
+}
+
+/// Splits a stored `coral.ports` annotation (`"8080:80,9000:9000/udp"`) into specs.
+pub fn split_port_specs(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_memory_mb;
@@ -78,5 +108,31 @@ mod tests {
         assert!(parse_memory_mb("-5").is_err());
         assert!(parse_memory_mb("4x").is_err());
         assert!(parse_memory_mb("").is_err());
+    }
+
+    #[test]
+    fn renders_and_truncates_the_ports_cell() {
+        assert_eq!(super::ports_label(&[]), "-");
+        assert_eq!(super::ports_label(&["8080:80".into()]), "0.0.0.0:8080->80/tcp");
+        // A range expands; three or more entries collapse to two plus a remainder.
+        assert_eq!(
+            super::ports_label(&["7777-7778:7777-7778/udp".into()]),
+            "0.0.0.0:7777->7777/udp,0.0.0.0:7778->7778/udp"
+        );
+        assert_eq!(
+            super::ports_label(&["7777-7779:7777-7779/udp".into()]),
+            "0.0.0.0:7777->7777/udp,0.0.0.0:7778->7778/udp,+1"
+        );
+        // An unparsable spec stays visible.
+        assert_eq!(super::ports_label(&["nonsense".into()]), "nonsense");
+    }
+
+    #[test]
+    fn splits_annotation_specs() {
+        assert_eq!(
+            super::split_port_specs("8080:80, 9000:9000/udp,"),
+            vec!["8080:80".to_string(), "9000:9000/udp".to_string()]
+        );
+        assert!(super::split_port_specs("").is_empty());
     }
 }

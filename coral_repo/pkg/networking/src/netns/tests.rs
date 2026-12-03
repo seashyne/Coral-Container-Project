@@ -37,6 +37,45 @@ fn parses_port_mappings() {
 }
 
 #[test]
+fn expands_port_ranges_like_docker() {
+    let list = PortMapping::parse_many("7777-7779:7777-7779/udp").unwrap();
+    assert_eq!(list.len(), 3);
+    assert_eq!(
+        (list[0].host_port, list[0].container_port),
+        (7777, 7777)
+    );
+    assert_eq!(
+        (list[2].host_port, list[2].container_port),
+        (7779, 7779)
+    );
+    assert!(list.iter().all(|m| m.protocol == PortProtocol::Udp));
+
+    // Bind IP applies to every port in the range.
+    let list = PortMapping::parse_many("127.0.0.1:8000-8001:9000-9001").unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().all(|m| m.bind_ip == "127.0.0.1"));
+    assert_eq!((list[1].host_port, list[1].container_port), (8001, 9001));
+}
+
+#[test]
+fn rejects_mismatched_or_inverted_port_ranges() {
+    // Docker requires equal-length ranges.
+    assert!(PortMapping::parse_many("8000-8010:80").is_err());
+    assert!(PortMapping::parse_many("8000:80-82").is_err());
+    assert!(PortMapping::parse_many("8010-8000:8010-8000").is_err());
+    // `parse` refuses ranges so single-mapping callers stay honest.
+    assert!(PortMapping::parse("8000-8001:8000-8001").is_err());
+}
+
+#[test]
+fn renders_docker_style_port_strings() {
+    let pm = PortMapping::parse("8080:80").unwrap();
+    assert_eq!(pm.to_string(), "0.0.0.0:8080->80/tcp");
+    let pm = PortMapping::parse("127.0.0.1:5353:53/udp").unwrap();
+    assert_eq!(pm.to_string(), "127.0.0.1:5353->53/udp");
+}
+
+#[test]
 fn connect_container_udp_bridges_into_isolated_user_and_net_namespace() {
     use std::net::UdpSocket;
 

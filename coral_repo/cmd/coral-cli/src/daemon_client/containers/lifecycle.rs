@@ -6,8 +6,8 @@ use crate::daemon_client::{
 use anyhow::{Context, Result};
 use coral_api::runtime_service_client::RuntimeServiceClient;
 use coral_api::{
-    ContainerStatusRequest, ExecSyncRequest, ListContainersRequest, RemoveContainerRequest,
-    StopContainerRequest,
+    ContainerFilter, ContainerStatusRequest, ExecSyncRequest, ListContainersRequest,
+    RemoveContainerRequest, StopContainerRequest,
 };
 use std::io::Write;
 use std::process::ExitCode;
@@ -29,8 +29,8 @@ pub async fn cmd_ps(addr: &str) -> Result<()> {
     }
 
     println!(
-        "{:<24} {:<18} {:<24} {:<18} CREATED",
-        "CONTAINER ID", "NAME", "IMAGE", "STATE"
+        "{:<24} {:<18} {:<24} {:<18} {:<30} CREATED",
+        "CONTAINER ID", "NAME", "IMAGE", "STATE", "PORTS"
     );
     for c in rows {
         let name = c
@@ -44,12 +44,16 @@ pub async fn cmd_ps(addr: &str) -> Result<()> {
             Some(h) if !h.is_empty() && h != "none" => format!("{base_state} ({h})"),
             _ => base_state.to_string(),
         };
+        let ports = crate::units::ports_label(&crate::units::split_port_specs(
+            c.annotations.get("coral.ports").map(String::as_str).unwrap_or(""),
+        ));
         println!(
-            "{:<24} {:<18} {:<24} {:<18} {}",
+            "{:<24} {:<18} {:<24} {:<18} {:<30} {}",
             short_id(&c.id),
             name,
             img,
             state_col,
+            ports,
             format_nanos(c.created_at)
         );
     }
@@ -121,4 +125,34 @@ pub async fn cmd_diff_via_daemon(addr: &str, id: &str) -> Result<Option<String>>
             .cloned()
             .unwrap_or_default(),
     ))
+}
+
+/// Returns the `coral.ports` specs of a daemon container (`None` when the daemon is unreachable
+/// or does not know the id).
+pub async fn cmd_ports_via_daemon(addr: &str, id: &str) -> Result<Option<Vec<String>>> {
+    let Some(ch) = try_connect_channel(addr).await else {
+        return Ok(None);
+    };
+    let mut rt = RuntimeServiceClient::new(ch);
+    let rows = rt
+        .list_containers(ListContainersRequest {
+            filter: Some(ContainerFilter {
+                id: id.to_string(),
+                ..Default::default()
+            }),
+        })
+        .await
+        .context("list_containers")?
+        .into_inner()
+        .containers;
+    let Some(ctr) = rows.into_iter().find(|c| {
+        c.id == id
+            || short_id(&c.id) == id
+            || c.metadata.as_ref().is_some_and(|m| m.name == id)
+    }) else {
+        return Ok(None);
+    };
+    Ok(Some(crate::units::split_port_specs(
+        ctr.annotations.get("coral.ports").map(String::as_str).unwrap_or(""),
+    )))
 }

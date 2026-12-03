@@ -40,6 +40,8 @@ pub enum NetError {
     Io(#[from] io::Error),
     #[error("invalid CNI JSON configuration: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("invalid CNI configuration: {0}")]
+    /// Validation failures for CNI configs, network records *and* port mappings, so the message
+    /// carries its own context instead of a prefix that only fits one of them.
+    #[error("{0}")]
     Validation(String),
 }

@@ -46,7 +46,7 @@ pub fn bring_loopback_up() -> Result<(), NetError> {
 }
 
 /// Transport protocol for published container ports.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum PortProtocol {
     #[default]
@@ -75,7 +75,23 @@ pub struct PortMapping {
 }
 
 impl PortMapping {
+    /// Parses exactly one mapping; ranges are rejected.
     pub fn parse(raw: &str) -> Result<Self, NetError> {
+        let mut all = Self::parse_many(raw)?;
+        if all.len() != 1 {
+            return Err(NetError::Validation(format!(
+                "expected a single port mapping in '{raw}', got {} (use `parse_many` for ranges)",
+                all.len()
+            )));
+        }
+        Ok(all.remove(0))
+    }
+
+    /// Expands `HOST[-HOST]:CTR[-CTR][/tcp|/udp]` (optionally prefixed with a bind IP) into one
+    /// mapping per port pair, mirroring Docker's `-p 8000-8010:8000-8010`.
+    ///
+    /// A range on one side requires the same number of ports on the other, as in Docker.
+    pub fn parse_many(raw: &str) -> Result<Vec<Self>, NetError> {
         let trimmed = raw.trim();
         let (addr_part, protocol) = match trimmed.rsplit_once('/') {
             Some((base, proto_raw)) => {
@@ -104,22 +120,60 @@ impl PortMapping {
                 )));
             }
         };
-        let host_port: u16 = host_str.trim().parse().map_err(|_| {
-            NetError::Validation(format!("invalid host port '{host_str}' in '{raw}'"))
-        })?;
-        let container_port: u16 = ctr_str.trim().parse().map_err(|_| {
-            NetError::Validation(format!("invalid container port '{ctr_str}' in '{raw}'"))
-        })?;
-        if host_port == 0 || container_port == 0 {
+
+        let (host_start, host_end) = parse_port_range(host_str, "host", raw)?;
+        let (ctr_start, ctr_end) = parse_port_range(ctr_str, "container", raw)?;
+        let host_len = u32::from(host_end) - u32::from(host_start) + 1;
+        let ctr_len = u32::from(ctr_end) - u32::from(ctr_start) + 1;
+        if host_len != ctr_len {
             return Err(NetError::Validation(format!(
-                "port numbers must be non-zero in '{raw}'"
+                "port ranges must have the same length in '{raw}' ({host_len} host port(s) vs {ctr_len} container port(s))"
             )));
         }
-        Ok(Self {
-            bind_ip: bind_ip.to_string(),
-            host_port,
-            container_port,
-            protocol,
-        })
+
+        Ok((0..host_len)
+            .map(|offset| Self {
+                bind_ip: bind_ip.to_string(),
+                host_port: host_start + offset as u16,
+                container_port: ctr_start + offset as u16,
+                protocol,
+            })
+            .collect())
+    }
+}
+
+/// Parses `PORT` or `START-END` into an inclusive range of non-zero ports.
+fn parse_port_range(text: &str, what: &str, raw: &str) -> Result<(u16, u16), NetError> {
+    let (start_str, end_str) = match text.split_once('-') {
+        Some((a, b)) => (a, b),
+        None => (text, text),
+    };
+    let start: u16 = start_str.trim().parse().map_err(|_| {
+        NetError::Validation(format!("invalid {what} port '{text}' in '{raw}'"))
+    })?;
+    let end: u16 = end_str.trim().parse().map_err(|_| {
+        NetError::Validation(format!("invalid {what} port '{text}' in '{raw}'"))
+    })?;
+    if start == 0 || end == 0 {
+        return Err(NetError::Validation(format!(
+            "port numbers must be non-zero in '{raw}'"
+        )));
+    }
+    if end < start {
+        return Err(NetError::Validation(format!(
+            "invalid {what} port range '{text}' in '{raw}' (end is below start)"
+        )));
+    }
+    Ok((start, end))
+}
+
+impl std::fmt::Display for PortMapping {
+    /// Docker's `ps` notation: `0.0.0.0:8080->80/tcp`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}:{}->{}/{}",
+            self.bind_ip, self.host_port, self.container_port, self.protocol
+        )
     }
 }

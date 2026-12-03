@@ -10,7 +10,7 @@ export CORAL_NETWORKS_FILE="$ROOT/networks.json"
 export CORAL_ADDR="${CORAL_ADDR:-http://127.0.0.1:1}"
 IMAGE="${CORAL_TEST_IMAGE:-alpine:3.20}"
 cleanup() {
-    for id in t1 t2 t3 n1 n2 demo-db demo-web demo-web-2; do
+    for id in t1 t2 t3 n1 n2 demo-db demo-web demo-web-2 pf pf2; do
         coral rm -f "$id" >/dev/null 2>&1 || true
     done
     rm -rf "$ROOT"
@@ -31,34 +31,34 @@ expect() {
     grep -q -- "$pattern" <<<"$out"
 }
 
-echo "[1/11] coral run -d --local returns immediately"
+echo "[1/12] coral run -d --local returns immediately"
 start=$(date +%s%N)
 coral run -d --local --name t1 "$IMAGE" sh -c 'echo hello; sleep 120' >/dev/null
 elapsed_ms=$(( ($(date +%s%N) - start) / 1000000 ))
 echo "    returned in ${elapsed_ms}ms"
 [ "$elapsed_ms" -lt 5000 ]
 
-echo "[2/11] coral ps lists the container as running"
+echo "[2/12] coral ps lists the container as running"
 expect "t1.*running" coral ps
 
-echo "[3/11] coral logs captures stdout"
+echo "[3/12] coral logs captures stdout"
 for _ in $(seq 1 40); do
     if expect hello coral logs t1; then break; fi
     sleep 0.1
 done
 expect hello coral logs t1
 
-echo "[4/11] coral exec reaches the live container"
+echo "[4/12] coral exec reaches the live container"
 expect inside coral exec t1 -- /bin/sh -c 'echo inside'
 
-echo "[5/11] restart policy restarts an exiting container"
+echo "[5/12] restart policy restarts an exiting container"
 coral run -d --local --name t2 --restart always "$IMAGE" sh -c 'exit 3' >/dev/null
 sleep 2
 restarts=$(python3 -c "import json;print(json.load(open('$CORAL_STATE_ROOT/t2/monitor.json'))['restarts'])")
 echo "    restarts=$restarts"
 [ "$restarts" -ge 1 ]
 
-echo "[6/11] custom network allocates an IP through the per-network broker"
+echo "[6/12] custom network allocates an IP through the per-network broker"
 coral network create backend >/dev/null
 coral run -d --local --name n1 --network backend "$IMAGE" sh -c 'sleep 120' >/dev/null
 coral run -d --local --name n2 --network backend "$IMAGE" sh -c 'sleep 120' >/dev/null
@@ -68,16 +68,16 @@ ip2=$(python3 -c "import json;print(json.load(open('$CORAL_STATE_ROOT/n2/monitor
 echo "    n1=$ip1 n2=$ip2"
 [ -n "$ip1" ] && [ -n "$ip2" ] && [ "$ip1" != "$ip2" ]
 
-echo "[7/11] siblings resolve and reach each other over the vswitch"
+echo "[7/12] siblings resolve and reach each other over the vswitch"
 expect "$ip2" coral exec n1 -- cat /etc/hosts
 coral exec n1 -- ping -c1 -W2 n2 >/dev/null
 
-echo "[8/11] leaving the network rewrites the remaining member's hosts"
+echo "[8/12] leaving the network rewrites the remaining member's hosts"
 coral stop n2 >/dev/null
 sleep 1
 ! expect "$ip2" coral exec n1 -- cat /etc/hosts
 
-echo "[9/11] stop and rm clean up"
+echo "[9/12] stop and rm clean up"
 coral stop n1 >/dev/null
 sleep 1
 broker_pid=$(cat "$ROOT/networks/backend/broker.pid" 2>/dev/null || true)
@@ -87,13 +87,13 @@ expect "t1.*stopped" coral ps
 coral rm -f t1 >/dev/null
 [ ! -d "$CORAL_STATE_ROOT/t1" ]
 
-echo "[10/11] system prune reaps stopped containers and keeps active ones"
+echo "[10/12] system prune reaps stopped containers and keeps active ones"
 coral system prune >/dev/null 2>&1
 [ ! -d "$CORAL_STATE_ROOT/n1" ]
 [ ! -d "$CORAL_STATE_ROOT/n2" ]
 [ -d "$CORAL_STATE_ROOT/t2" ]
 
-echo "[11/11] compose up/down runs a project under per-container monitors"
+echo "[11/12] compose up/down runs a project under per-container monitors"
 export CORAL_VOLUMES_DIR="$ROOT/volumes"
 coral network create demolab >/dev/null
 PROJ="$ROOT/project"
@@ -136,5 +136,35 @@ coral compose -f "$PROJ/coral-compose.yml" down --local -v >/dev/null
 [ ! -d "$CORAL_STATE_ROOT/demo-web" ]
 [ ! -d "$CORAL_VOLUMES_DIR/demo-data" ]
 [ ! -f "$CORAL_STATE_ROOT/compose/demo.json" ]
+
+echo "[12/12] published ports behave like Docker"
+# A UDP range expands to one forwarder per port (game servers publish 7777-7779).
+coral run -d --local --name pf --network bridge -p 7777-7779:7777-7779/udp \
+    "$IMAGE" sh -c 'sleep 120' >/dev/null
+expect "7777/udp -> 0.0.0.0:7777" coral port pf
+expect "7779/udp -> 0.0.0.0:7779" coral port pf
+expect "0.0.0.0:7777->7777/udp" coral ps
+# Every port in the range is actually bound on the host.
+for port in 7777 7778 7779; do
+    python3 -c "import socket,sys; socket.socket(socket.AF_INET,socket.SOCK_DGRAM).bind(('0.0.0.0',int(sys.argv[1])))" "$port" 2>/dev/null && {
+        echo "    port $port should be held by the forwarder" >&2
+        exit 1
+    }
+done
+# Publishing the same host port twice is rejected before anything binds.
+if coral run -d --local --name pf2 --network bridge -p 8090:80 -p 8090:81 \
+    "$IMAGE" sh -c 'sleep 10' >/dev/null 2>&1; then
+    echo "    duplicate host port should have been rejected" >&2
+    exit 1
+fi
+# The forwarders die with their container: the ports must be free right after `rm -f`.
+coral rm -f pf >/dev/null
+sleep 1
+for port in 7777 7778 7779; do
+    python3 -c "import socket,sys; socket.socket(socket.AF_INET,socket.SOCK_DGRAM).bind(('0.0.0.0',int(sys.argv[1])))" "$port" 2>/dev/null || {
+        echo "    port $port leaked after rm -f" >&2
+        exit 1
+    }
+done
 
 echo "All daemonless verifications PASSED"

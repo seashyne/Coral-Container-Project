@@ -6,7 +6,7 @@ use crate::policy::RestartPolicy;
 use crate::ports::ForkedPortProxies;
 use crate::run::run_container_streaming_logs;
 use crate::state::{FileMonitorState, MonitorRecord, MonitorState, now_nanos};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use coral_oci::OciSpec;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -61,7 +61,27 @@ pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: Mo
 
         let pid = wait_for_container_pid(&cfg.runtime_root, &id, Duration::from_secs(5)).await;
         let network_lease = attach_to_network(&record, &cfg, pid).await;
-        let _proxies = start_port_proxies(&record, &cfg, pid.is_some());
+        // A container that is up but has no working host port looks healthy and is not: fail the
+        // start instead of running unreachable (matches the daemon, which also errors out).
+        let proxies = match start_port_proxies(&record, &cfg, pid.is_some()) {
+            Ok(proxies) => proxies,
+            Err(err) => {
+                if let Some(pid) = pid {
+                    unsafe { libc::kill(pid, libc::SIGKILL) };
+                }
+                let _ = tokio::time::timeout(Duration::from_secs(5), run).await;
+                state.update(&id, &mut |r| {
+                    r.state = "exited".into();
+                    r.exit_code = Some(1);
+                    r.pid = None;
+                    r.ip = None;
+                    r.health = Some("exited".into());
+                    r.finished_at = Some(now_nanos());
+                    r.message = format!("{err:#}");
+                })?;
+                return Err(err);
+            }
+        };
         state.update(&id, &mut |r| {
             r.state = "running".into();
             r.pid = pid;
@@ -85,7 +105,7 @@ pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: Mo
         if let Some(task) = health_task {
             task.abort();
         }
-        drop(_proxies);
+        drop(proxies);
         drop(network_lease);
 
         let stopped = state.should_stop(&id);
@@ -154,18 +174,18 @@ async fn wait_for_container_pid(root: &PathBuf, id: &str, timeout: Duration) -> 
     None
 }
 
-fn start_port_proxies(record: &MonitorRecord, cfg: &MonitorConfig, has_pid: bool) -> Option<ForkedPortProxies> {
+fn start_port_proxies(
+    record: &MonitorRecord,
+    cfg: &MonitorConfig,
+    has_pid: bool,
+) -> Result<Option<ForkedPortProxies>> {
     if record.ports.is_empty() || !has_pid {
-        return None;
+        return Ok(None);
     }
     let is_bridge = !record.network.eq_ignore_ascii_case("host");
-    match ForkedPortProxies::start(&record.ports, is_bridge, &cfg.runtime_root, &record.id) {
-        Ok(proxies) => Some(proxies),
-        Err(err) => {
-            tracing::warn!(container = %record.id, error = %err, "failed to start port forwarders");
-            None
-        }
-    }
+    ForkedPortProxies::start(&record.ports, is_bridge, &cfg.runtime_root, &record.id)
+        .map(Some)
+        .with_context(|| format!("publish port(s) {}", record.ports.join(", ")))
 }
 
 /// Broker membership for one container run; detaches on drop (stop, exit or restart).

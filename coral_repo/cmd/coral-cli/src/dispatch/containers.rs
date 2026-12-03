@@ -3,8 +3,8 @@
 
 use super::{Ctx, run_async};
 use crate::args::{
-    CommitArgs, CpArgs, DiffArgs, ExecArgs, InspectArgs, LogsArgs, PauseArgs, RenameArgs, RmArgs,
-    StatsArgs, StopArgs, TopArgs, UnpauseArgs, UpdateArgs, WaitArgs,
+    CommitArgs, CpArgs, DiffArgs, ExecArgs, InspectArgs, LogsArgs, PauseArgs, PortArgs, RenameArgs,
+    RmArgs, StatsArgs, StopArgs, TopArgs, UnpauseArgs, UpdateArgs, WaitArgs,
 };
 use crate::cp;
 use crate::daemon_client;
@@ -107,6 +107,41 @@ pub(crate) fn ps(ctx: &Ctx) -> Result<ExitCode> {
         Err(err) => return Err(err),
     }
     Ok(ExitCode::SUCCESS)
+}
+
+pub(crate) fn port(ctx: &Ctx, args: PortArgs) -> Result<ExitCode> {
+    if let Ok(Some(specs)) = run_async(daemon_client::cmd_ports_via_daemon(&ctx.addr, &args.id)) {
+        print_port_specs(&specs);
+        return Ok(ExitCode::SUCCESS);
+    }
+    let state = crate::daemonless::monitor_state();
+    let record = state
+        .reconcile(&args.id)
+        .with_context(|| format!("container '{}' not found", args.id))?;
+    print_port_specs(&record.ports);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Renders `docker port` style output: `80/tcp -> 0.0.0.0:8080`.
+fn print_port_specs(specs: &[String]) {
+    let mut printed = 0usize;
+    for raw in specs {
+        match coral_net::PortMapping::parse_many(raw) {
+            Ok(mappings) => {
+                for pm in mappings {
+                    println!(
+                        "{}/{} -> {}:{}",
+                        pm.container_port, pm.protocol, pm.bind_ip, pm.host_port
+                    );
+                    printed += 1;
+                }
+            }
+            Err(err) => eprintln!("warning: {err}"),
+        }
+    }
+    if printed == 0 {
+        println!("(no published ports)");
+    }
 }
 
 pub(crate) fn logs(ctx: &Ctx, args: LogsArgs) -> Result<ExitCode> {

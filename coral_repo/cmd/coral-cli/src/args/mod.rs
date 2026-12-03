@@ -20,8 +20,8 @@ mod wasm;
 pub use compose::{ComposeAction, ComposeArgs};
 pub use generate::{GenerateAction, GenerateArgs};
 pub use container::{
-    CommitArgs, CpArgs, DiffArgs, ExecArgs, InspectArgs, LogsArgs, PauseArgs, RenameArgs, RmArgs,
-    StatsArgs, StopArgs, TopArgs, UnpauseArgs, UpdateArgs, WaitArgs,
+    CommitArgs, CpArgs, DiffArgs, ExecArgs, InspectArgs, LogsArgs, PauseArgs, PortArgs, RenameArgs,
+    RmArgs, StatsArgs, StopArgs, TopArgs, UnpauseArgs, UpdateArgs, WaitArgs,
 };
 pub use images::{
     BuildArgs, CatalogArgs, ImagesArgs, LoadArgs, PullArgs, PushArgs, RmiArgs, SaveArgs, TagArgs,
@@ -181,6 +181,9 @@ pub enum Commands {
 
     /// Show or stream live logs and status for a coral-daemon container
     Logs(LogsArgs),
+
+    /// List published ports for a container (like `docker port`)
+    Port(PortArgs),
 
     /// Execute a command inside a running container (via `coral-daemon`, or `--local` `setns`)
     Exec(ExecArgs),

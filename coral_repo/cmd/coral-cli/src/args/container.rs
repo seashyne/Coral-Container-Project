@@ -204,3 +204,10 @@ pub struct UpdateArgs {
     #[arg(long = "pids-limit")]
     pub pids_limit: Option<i64>,
 }
+
+/// Arguments for `coral port`.
+#[derive(Debug, Args)]
+pub struct PortArgs {
+    /// Container ID or name
+    pub id: String,
+}

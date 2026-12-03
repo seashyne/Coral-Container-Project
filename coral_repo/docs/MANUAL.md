@@ -581,3 +581,47 @@ coral compose -f coral-compose.yml down --local -v             # -v ลบ named
     และตัด `<sibling>:127.0.0.1` ที่ parser ใส่ไว้ให้ออก เพื่อให้ broker จัดการ `/etc/hosts` แทน
   - project record อยู่ที่ `<state>/compose/<project>.json` — `down` ใช้รายการนี้ (ถ้าไฟล์หาย
     จะ fallback ไปสแกน `monitor.json` ที่มี `project` ตรงกัน)
+
+### 8.1 Publish ports (เหมือน Docker)
+
+```bash
+coral run -d --local --name mc --network bridge \
+  -p 25565:25565 -p 7777-7779:7777-7779/udp minecraft:latest
+
+coral port mc    # 25565/tcp -> 0.0.0.0:25565  (แบบ `docker port`)
+coral ps         # มีคอลัมน์ PORTS: 0.0.0.0:25565->25565/tcp,...
+```
+
+- รองรับ `HOST:CTR`, `IP:HOST:CTR`, `/tcp|/udp` และ **port range** `8000-8010:8000-8010`
+  (สองฝั่งต้องยาวเท่ากัน เหมือน Docker) — range ถูกขยายเป็น forwarder ตัวละพอร์ต
+- เผยพอร์ตโฮสต์ซ้ำในคำสั่งเดียว (`-p 8080:80 -p 8080:81`) → error ทันที ไม่ต้องรอ bind
+- bind ไม่ได้ (พอร์ตถูกโปรแกรมอื่นจอง) → **container ไม่ start** พร้อมข้อความบอกพอร์ต
+  (เดิมเป็นแค่ warning แล้วรันต่อโดยไม่มีพอร์ต ซึ่งทำให้เข้าใจผิดว่าเซิร์ฟเวอร์ออนไลน์)
+- forwarder ผูกชีวิตกับ monitor (`PR_SET_PDEATHSIG`) → `stop`/`rm -f` คืนพอร์ตทันที
+  ไม่ค้างจองจน reboot
+- `--network host` (ค่าเริ่มต้นของ `coral run`) ไม่มี proxy เลย พอร์ตผูกตรงใน netns ของโฮสต์
+  — เร็วที่สุดและเหมาะกับเกมเซิร์ฟเวอร์; `bridge`/custom network จะผ่าน userspace relay
+
+### 8.2 เปิดให้เข้าจากอินเทอร์เน็ต
+
+Coral bind `0.0.0.0` ให้อยู่แล้ว (ไม่ใช่ `127.0.0.1`) แต่จะเข้าจากนอกได้ต้องผ่านอีก 2 ชั้น:
+
+```bash
+# 1) host firewall (ufw ตั้ง default DROP ขาเข้า)
+sudo ufw allow 25565/tcp
+sudo ufw allow 7777:7779/udp
+
+# 2) router/NAT: forward พอร์ตเดียวกันไปที่ IP เครื่องนี้
+#    (ถ้า IP ที่เครื่องได้เป็น 10.x/192.168.x แสดงว่าอยู่หลัง NAT)
+```
+
+ถ้าแตะ router ไม่ได้ ให้ใช้ tunnel แทน:
+
+| ทาง | รองรับ | เหมาะกับ |
+| :--- | :--- | :--- |
+| `playit.gg` | TCP + UDP | เกมเซิร์ฟเวอร์โดยตรง (Minecraft, Valheim, ฯลฯ) |
+| `cloudflared tunnel` | TCP/HTTP(S) เท่านั้น | web panel, RCON — **ไม่รองรับ UDP** |
+| `tailscale` / `zerotier` | ทุกพอร์ต แต่เป็นวงปิด | ให้เพื่อน join ผ่าน VPN ไม่ได้เปิดสาธารณะ |
+
+ตรวจฝั่งเครื่องก่อนเปิด firewall ด้วย `ss -lunp | grep <port>` ว่า forwarder ฟังบน
+`0.0.0.0` จริง

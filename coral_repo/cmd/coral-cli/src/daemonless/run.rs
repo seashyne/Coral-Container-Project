@@ -160,7 +160,7 @@ fn wait_until_started(id: &str, allow_immediate_exit: bool) -> Result<()> {
                     // The container already exited and the monitor is restarting it.
                     return Ok(());
                 }
-                "exited" | "stopped" if allow_immediate_exit => {
+                "exited" | "stopped" if allow_immediate_exit && record.exit_code == Some(0) => {
                     // One-shot service (Compose `init` jobs): the container ran and finished before
                     // the monitor ever reported `running`, which is a success, not a failure.
                     return Ok(());

@@ -31,18 +31,19 @@ pub fn print_rows() -> usize {
         return 0;
     }
     println!(
-        "{:<24} {:<18} {:<24} {:<18} {:<22} {:<16} SOURCE",
-        "CONTAINER ID", "NAME", "IMAGE", "STATE", "CREATED", "IP"
+        "{:<24} {:<18} {:<24} {:<18} {:<22} {:<16} {:<30} SOURCE",
+        "CONTAINER ID", "NAME", "IMAGE", "STATE", "CREATED", "IP", "PORTS"
     );
     for r in &records {
         println!(
-            "{:<24} {:<18} {:<24} {:<18} {:<22} {:<16} local",
+            "{:<24} {:<18} {:<24} {:<18} {:<22} {:<16} {:<30} local",
             r.id,
             r.name,
             r.image,
             state_label(r),
             created_label(r.created_at),
-            r.ip.as_deref().unwrap_or("-")
+            r.ip.as_deref().unwrap_or("-"),
+            crate::units::ports_label(&r.ports)
         );
     }
     records.len()

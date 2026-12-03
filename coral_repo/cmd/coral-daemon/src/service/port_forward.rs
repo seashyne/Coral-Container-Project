@@ -2,7 +2,7 @@
 //! mappings across both `--network host` and `--network bridge` (`CLONE_NEWNET`).
 
 use coral_net::{PortMapping, PortProtocol};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -51,13 +51,28 @@ pub(crate) async fn spawn_port_forwarders(
     runtime_root: &Path,
 ) -> Result<Vec<JoinHandle<()>>, Status> {
     let mut handles = Vec::new();
+    let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
+    let mut mappings = Vec::new();
     for item in raw_ports.split(['\n', ',']) {
         let trimmed = item.trim();
         if trimmed.is_empty() {
             continue;
         }
-        let pm = PortMapping::parse(trimmed)
+        let parsed = PortMapping::parse_many(trimmed)
             .map_err(|e| Status::invalid_argument(format!("invalid port mapping: {e}")))?;
+        for pm in parsed {
+            // Docker rejects a host port published twice instead of failing at bind time.
+            if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
+                return Err(Status::already_exists(format!(
+                    "host port {}:{}/{} is published more than once",
+                    pm.bind_ip, pm.host_port, pm.protocol
+                )));
+            }
+            mappings.push(pm);
+        }
+    }
+
+    for pm in mappings {
         if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
             continue;
         }
