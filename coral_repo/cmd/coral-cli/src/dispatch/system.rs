@@ -17,7 +17,15 @@ pub(crate) fn system(ctx: &Ctx, args: crate::args::SystemArgs) -> Result<ExitCod
             ))?;
         }
         SystemAction::Prune { all, volumes } => {
-            run_async(daemon_client::cmd_system_prune(&ctx.addr, all, volumes))?;
+            let report = crate::daemonless::prune::prune_daemonless()?;
+            match run_async(daemon_client::cmd_system_prune(&ctx.addr, all, volumes)) {
+                Ok(()) => {}
+                Err(err) if report.total() > 0 => {
+                    eprintln!("note: coral-daemon unavailable ({err:#})");
+                }
+                Err(err) => return Err(err),
+            }
+            report.print();
         }
     }
     Ok(ExitCode::SUCCESS)

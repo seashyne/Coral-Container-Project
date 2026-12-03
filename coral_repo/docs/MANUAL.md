@@ -529,6 +529,7 @@ coral logs -f web              # stream ต่อเนื่อง + รอง�
 coral exec web -- /bin/sh      # setns เข้า namespace จริง
 coral stop web                 # SIGTERM ผ่าน monitor แล้ว escalate เป็น SIGKILL
 coral rm -f web                # ลบ container และ state directory
+coral system prune             # เก็บกวาด stopped container + orphan monitor/broker (ไม่แตะที่รันอยู่)
 
 # นโยบาย restart + healthcheck ทำงานในโหมด daemonless ด้วย
 coral run -d --local --name api --restart always   --health-cmd "wget -qO- http://127.0.0.1:3000/health" --health-interval 5 alpine:3.20
@@ -555,5 +556,8 @@ coral exec api -- ping -c1 db   # sibling resolve ผ่าน /etc/hosts ที
 - ถ้า kernel ไม่อนุญาตให้สร้าง TAP ใน netns ของผู้ใช้ monitor จะ log warning และปล่อยให้
   คอนเทนเนอร์รันต่อด้วย loopback เท่านั้น (ไม่ทำให้ container ล้ม)
 - Embedded DNS (ชื่อพ้องผ่าน DNS แทน `/etc/hosts`) ยังต้องใช้ daemon
+- `coral system prune` เก็บกวาดฝั่ง daemonless ด้วย: ลบ container ที่หยุดแล้ว (เฉพาะที่ monitor
+  ตายแล้วเท่านั้น), kill monitor ที่ `monitor.json` หายไป, kill broker ของ network ที่ถูกลบ และ
+  ลบ state dir ของ network นั้น — ทำงานได้แม้ daemon ไม่ได้รัน (จะขึ้น note ว่า daemon unavailable)
 - ตัวแปร `CORAL_STATE_ROOT` ใช้เปลี่ยน root ของ daemonless state (มีประโยชน์ใน CI/ทดสอบ)
   และ `CORAL_NETWORKS_FILE` ใช้ชี้ registry ของ network เมื่อแยก state root

@@ -3,6 +3,7 @@
 
 pub mod lifecycle;
 pub mod logs;
+pub mod prune;
 pub mod ps;
 pub mod run;
 

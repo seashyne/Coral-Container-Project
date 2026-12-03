@@ -163,6 +163,7 @@
 | **14.3 `coral run -d --local` + local CLI paths** | `coral-cli` (`daemonless/{run,ps,logs,lifecycle}.rs`, `local_run.rs`) | รัน daemonless แบบ opt-in, `ps` รวม local+daemon พร้อมคอลัมน์ `SOURCE`, `logs -f/--tail`, `stop`, `rm -f`, `exec` และ `inspect` อ่าน state บนดิสก์ได้แม้ไม่มี daemon | Done |
 | **14.4 `coral generate systemd --local`** | `coral-cli` (`generate.rs`, `args/generate.rs`) | สร้าง systemd user unit ที่รัน `coral run -d --local` (ไม่มี `ExecStopPost rm`) เพื่อ autostart โดยไม่ต้องมี daemon | Done |
 | **14.5 Per-network broker for daemonless custom networks** | `pkg/monitor` (`net_broker.rs`, `net_broker/{client,tests}.rs`, `spawn.rs`), `coral-cli` (`args/mod.rs`, `dispatch/mod.rs`, `daemonless/ps.rs`) | `coral __net-broker` ถือ `RootlessVSwitch` ต่อ network (flock กันสตาร์ทซ้อน), IPAM คง IP ข้าม restart, rewrite `/etc/hosts` แบบ in-place (คง inode ให้ bind mount เห็นสด), detach อัตโนมัติเมื่อ container หยุด/restart และปิด broker เมื่อสมาชิกสุดท้ายออก; `ps`/`inspect` แสดง IP | Done |
+| **14.6 `coral system prune` สำหรับ daemonless** | `coral-cli` (`daemonless/prune.rs`, `dispatch/system.rs`, `args/system.rs`) | ลบ container ที่หยุดแล้วและ monitor ตายแล้ว, reap monitor ที่ `monitor.json` หาย, kill broker ของ network ที่ถูกลบ พร้อมลบ state dir (ตรวจ broker.lock/members ก่อนลบ) และรายงานพื้นที่ที่คืนได้; ทำงานได้แม้ daemon ไม่ได้รัน | Done |
 
 ---
 

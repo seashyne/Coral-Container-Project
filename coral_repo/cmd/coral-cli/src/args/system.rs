@@ -13,7 +13,8 @@ pub struct SystemArgs {
 pub enum SystemAction {
     /// Show Coral disk usage (images, containers, named volumes, build cache)
     Df,
-    /// Remove stopped containers, unused pod sandboxes, and build cache
+    /// Remove stopped containers, unused pod sandboxes, build cache, orphan daemonless
+    /// monitors/network brokers and their leftover state
     Prune {
         /// Also remove all unused managed images
         #[arg(short = 'a', long)]
