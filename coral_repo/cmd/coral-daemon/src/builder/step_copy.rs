@@ -3,10 +3,12 @@
 use super::cache::{compute_step_key, hash_sources, restore_cached_rootfs, save_cached_rootfs};
 use super::context::{copy_context_item, resolve_or_pull_base_image, safe_join_context};
 use super::dockerfile::parse_copy_args;
-use super::dockerignore::{DockerIgnore, copy_context_filtered};
+use super::dockerignore::{DockerIgnore, copy_context_filtered, glob_match};
 use super::exec::{StepExec, StepInfo};
 use anyhow::{Result, anyhow, bail};
 use coral_runtime::rootfs::safe_join_rootfs;
+use std::fs;
+use std::path::Path;
 use tracing::warn;
 
 /// Outcome of a `COPY` / `ADD` step.
@@ -62,7 +64,12 @@ pub(super) async fn copy_or_add_step(
         (ctx_dir.to_path_buf(), false, Vec::new())
     };
 
-    let src_hash = hash_sources(&src_root, sources, is_stage_src, &extra_tag)?;
+    let sources = expand_glob_sources(sources, &src_root, is_stage_src)?;
+    if sources.len() > 1 && !dest_raw.ends_with('/') {
+        bail!("{verb} with multiple sources requires a destination directory ending in '/'");
+    }
+
+    let src_hash = hash_sources(&src_root, &sources, is_stage_src, &extra_tag)?;
     let next_key = compute_step_key(chain_key, verb, arg, exec.workdir, exec.envs, &src_hash);
     let cache_dir = exec.cache_root.join(&next_key).join("rootfs");
 
@@ -99,10 +106,10 @@ pub(super) async fn copy_or_add_step(
     };
     for src_rel in sources {
         if is_stage_src {
-            let src_path = safe_join_rootfs(&src_root, src_rel)?;
+            let src_path = safe_join_rootfs(&src_root, &src_rel)?;
             copy_context_item(&src_path, &dest_target, dest_raw.ends_with('/'))?;
         } else {
-            let src_path = safe_join_context(&src_root, src_rel)?;
+            let src_path = safe_join_context(&src_root, &src_rel)?;
             if dockerignore.is_empty() {
                 copy_context_item(&src_path, &dest_target, dest_raw.ends_with('/'))?;
             } else {
@@ -125,4 +132,153 @@ pub(super) async fn copy_or_add_step(
         chain_key: next_key,
         cached: false,
     })
+}
+
+fn has_glob_meta(source: &str) -> bool {
+    source.contains('*') || source.contains('?')
+}
+
+/// Leading path segments of `pattern` that contain no wildcard (the directory to walk from).
+fn glob_base_dir(pattern: &str) -> String {
+    let mut base = String::new();
+    for segment in pattern.split('/') {
+        if has_glob_meta(segment) {
+            break;
+        }
+        if !base.is_empty() {
+            base.push('/');
+        }
+        base.push_str(segment);
+    }
+    base
+}
+
+fn path_depth(rel: &str) -> usize {
+    if rel.is_empty() { 0 } else { rel.split('/').count() }
+}
+
+/// Expands Dockerfile `COPY`/`ADD` source wildcards (`*`, `?`, `**`) the way Docker does:
+/// patterns are matched against source-relative paths and `*` never crosses a `/`.
+fn expand_glob_sources(sources: &[String], root: &Path, is_stage_src: bool) -> Result<Vec<String>> {
+    let mut expanded = Vec::with_capacity(sources.len());
+    for src in sources {
+        if !has_glob_meta(src) {
+            expanded.push(src.clone());
+            continue;
+        }
+        let pattern = src.trim_start_matches('/');
+        let base_rel = glob_base_dir(pattern);
+        let base_abs = if is_stage_src {
+            safe_join_rootfs(root, &base_rel)?
+        } else {
+            safe_join_context(root, &base_rel)?
+        };
+        let depth_budget = if pattern.contains("**") {
+            32
+        } else {
+            (path_depth(pattern) - path_depth(&base_rel)).max(1)
+        };
+        let mut matched = Vec::new();
+        if base_abs.is_dir() {
+            collect_glob_matches(&base_abs, &base_rel, pattern, depth_budget, &mut matched)?;
+        }
+        if matched.is_empty() {
+            bail!(
+                "COPY source pattern '{src}' matched no files in {}",
+                if is_stage_src { "stage rootfs" } else { "build context" }
+            );
+        }
+        matched.sort();
+        drop_nested_matches(&mut matched);
+        expanded.extend(matched);
+    }
+    Ok(expanded)
+}
+
+fn collect_glob_matches(
+    dir: &Path,
+    base_rel: &str,
+    pattern: &str,
+    depth_budget: usize,
+    out: &mut Vec<String>,
+) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        let rel = if base_rel.is_empty() {
+            name
+        } else {
+            format!("{base_rel}/{name}")
+        };
+        if glob_match(pattern, &rel) {
+            out.push(rel.clone());
+        }
+        if depth_budget > 1 && entry.file_type()?.is_dir() {
+            collect_glob_matches(&entry.path(), &rel, pattern, depth_budget - 1, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// Drops matches already covered by a matched ancestor directory (avoids copying twice).
+fn drop_nested_matches(matches: &mut Vec<String>) {
+    let all: std::collections::HashSet<String> = matches.iter().cloned().collect();
+    matches.retain(|path| {
+        let mut offset = 0;
+        while let Some(pos) = path[offset..].find('/') {
+            if all.contains(&path[..offset + pos]) {
+                return false;
+            }
+            offset += pos + 1;
+        }
+        true
+    });
+}
+
+#[cfg(test)]
+mod glob_tests {
+    use super::*;
+
+    fn fixture() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("src/nested")).unwrap();
+        for rel in [
+            "package.json",
+            "package-lock.json",
+            "src/a.js",
+            "src/b.txt",
+            "src/nested/c.js",
+        ] {
+            fs::write(dir.path().join(rel), b"x").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn expands_copy_wildcards_like_docker() {
+        let dir = fixture();
+        let ctx = dir.path();
+
+        let lock = expand_glob_sources(&["package-lock.json*".into()], ctx, false).unwrap();
+        assert_eq!(lock, vec!["package-lock.json"]);
+
+        let json = expand_glob_sources(&["*.json".into()], ctx, false).unwrap();
+        assert_eq!(json, vec!["package-lock.json", "package.json"]);
+
+        let js = expand_glob_sources(&["src/*.js".into()], ctx, false).unwrap();
+        assert_eq!(js, vec!["src/a.js"]);
+
+        let deep = expand_glob_sources(&["src/**/*.js".into()], ctx, false).unwrap();
+        assert_eq!(deep, vec!["src/a.js", "src/nested/c.js"]);
+
+        let literal = expand_glob_sources(&["src/b.txt".into()], ctx, false).unwrap();
+        assert_eq!(literal, vec!["src/b.txt"]);
+    }
+
+    #[test]
+    fn rejects_patterns_that_match_nothing() {
+        let dir = fixture();
+        let err = expand_glob_sources(&["*.missing".into()], dir.path(), false).unwrap_err();
+        assert!(err.to_string().contains("matched no files"));
+    }
 }

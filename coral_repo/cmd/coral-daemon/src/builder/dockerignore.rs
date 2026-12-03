@@ -95,7 +95,7 @@ fn rule_matches(pattern: &str, rel: &str) -> bool {
 }
 
 /// Glob matcher supporting `*` (single segment), `**` (any segments), and `?` (single char).
-fn glob_match(pat: &str, text: &str) -> bool {
+pub(super) fn glob_match(pat: &str, text: &str) -> bool {
     let p: Vec<char> = pat.chars().collect();
     let t: Vec<char> = text.chars().collect();
     glob_rec(&p, &t)
