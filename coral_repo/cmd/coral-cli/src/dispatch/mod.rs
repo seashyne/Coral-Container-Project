@@ -98,6 +98,10 @@ pub(crate) fn dispatch(cli: Cli) -> Result<ExitCode> {
             daemonless::run_monitor_process(&args.id, &args.root)?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::NetBroker(args) => {
+            coral_monitor::net_broker::serve(&args.network, &args.root)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::System(args) => system::system(&ctx, args),
         Commands::Pods(args) => system::pods(&ctx, args),
         Commands::Version => system::version(&ctx),

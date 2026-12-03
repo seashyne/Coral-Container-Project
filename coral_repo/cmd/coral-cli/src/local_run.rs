@@ -50,6 +50,7 @@ pub struct LocalImageRunArgs {
     pub volumes: Vec<String>,
     pub ports: Vec<String>,
     pub network: String,
+    pub network_aliases: Vec<String>,
     pub dns: Vec<String>,
     pub extra_hosts: Vec<String>,
     pub devices: Vec<String>,

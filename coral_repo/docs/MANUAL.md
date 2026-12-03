@@ -536,10 +536,24 @@ coral run -d --local --name api --restart always   --health-cmd "wget -qO- http:
 # สร้าง systemd user unit สำหรับ daemonless container (ไม่ต้องมี daemon)
 coral generate systemd web --local --output ~/.config/systemd/user/coral-web.service
 systemctl --user daemon-reload && systemctl --user enable --now coral-web.service
+
+# User-defined network แบบ daemonless: per-network broker ถือ L2 switch + IPAM ให้
+coral network create backend
+coral run -d --local --name db  --network backend postgres:16
+coral run -d --local --name api --network backend my-api:v1
+coral exec api -- ping -c1 db   # sibling resolve ผ่าน /etc/hosts ที่ broker อัปเดตให้สด ๆ
 ```
 
 **หมายเหตุ**
 - `-d` เดี่ยว ๆ ยังใช้ `coral-daemon` เหมือนเดิม; ใช้ `--local` เมื่อต้องการโหมด daemonless
 - ต้องมี image ในเครื่องก่อน (`coral pull <image>`)
-- Bridge/custom network และ embedded DNS ยังต้องใช้ daemon (จะย้ายมาเป็น per-network broker ในรอบถัดไป)
+- Custom network ทำงานได้แล้วโดยไม่ต้องมี daemon: คอนเทนเนอร์แรกที่ join จะสตาร์ท
+  `coral __net-broker` (flock กันสตาร์ทซ้อน) ซึ่งถือ `RootlessVSwitch` ของ network นั้น,
+  แจก IP `10.89.x.2` ขึ้นไป, rewrite `/etc/hosts` ของสมาชิกทุกตัวแบบ in-place (คง inode
+  เพื่อให้ bind mount ที่ mount ไว้เห็นทันที) และจบ process เองเมื่อสมาชิกตัวสุดท้ายออก
+- IP คงเดิมเมื่อ container restart (broker จำ mapping ไว้จนกว่าจะไม่มีสมาชิก)
+- ถ้า kernel ไม่อนุญาตให้สร้าง TAP ใน netns ของผู้ใช้ monitor จะ log warning และปล่อยให้
+  คอนเทนเนอร์รันต่อด้วย loopback เท่านั้น (ไม่ทำให้ container ล้ม)
+- Embedded DNS (ชื่อพ้องผ่าน DNS แทน `/etc/hosts`) ยังต้องใช้ daemon
 - ตัวแปร `CORAL_STATE_ROOT` ใช้เปลี่ยน root ของ daemonless state (มีประโยชน์ใน CI/ทดสอบ)
+  และ `CORAL_NETWORKS_FILE` ใช้ชี้ registry ของ network เมื่อแยก state root

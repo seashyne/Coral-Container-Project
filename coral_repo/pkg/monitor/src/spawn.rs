@@ -18,6 +18,8 @@ pub struct MonitorConfig {
     pub coral_bin: PathBuf,
     /// OCI state root holding `<id>/state.json` (also the parent of `monitor.json`).
     pub runtime_root: PathBuf,
+    /// Root holding `<id>/` directories; the network broker lives in `<root>/../networks/`.
+    pub containers_root: PathBuf,
     pub log_policy: LogRotationPolicy,
 }
 
@@ -58,10 +60,12 @@ pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: Mo
         });
 
         let pid = wait_for_container_pid(&cfg.runtime_root, &id, Duration::from_secs(5)).await;
+        let network_lease = attach_to_network(&record, &cfg, pid).await;
         let _proxies = start_port_proxies(&record, &cfg, pid.is_some());
         state.update(&id, &mut |r| {
             r.state = "running".into();
             r.pid = pid;
+            r.ip = network_lease.as_ref().map(|lease| lease.ip.to_string());
             r.health = Some("starting".into());
         })?;
 
@@ -82,6 +86,7 @@ pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: Mo
             task.abort();
         }
         drop(_proxies);
+        drop(network_lease);
 
         let stopped = state.should_stop(&id);
         state.update(&id, &mut |r| {
@@ -89,6 +94,7 @@ pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: Mo
             r.finished_at = Some(now_nanos());
             r.message = message.clone();
             r.pid = None;
+            r.ip = None;
             r.stopped_by_user = stopped;
             r.state = if stopped { "stopped" } else { "exited" }.into();
             r.health = Some(if stopped { "stopped" } else { "exited" }.into());
@@ -157,6 +163,64 @@ fn start_port_proxies(record: &MonitorRecord, cfg: &MonitorConfig, has_pid: bool
         Ok(proxies) => Some(proxies),
         Err(err) => {
             tracing::warn!(container = %record.id, error = %err, "failed to start port forwarders");
+            None
+        }
+    }
+}
+
+/// Broker membership for one container run; detaches on drop (stop, exit or restart).
+struct NetworkLease {
+    socket: PathBuf,
+    id: String,
+    ip: std::net::Ipv4Addr,
+}
+
+impl Drop for NetworkLease {
+    fn drop(&mut self) {
+        if let Err(err) = crate::net_broker::detach(&self.socket, &self.id) {
+            tracing::debug!(container = %self.id, error = %err, "network detach failed");
+        }
+    }
+}
+
+/// Joins the container's netns to its custom network's L2 switch via the per-network broker.
+///
+/// Failures are non-fatal: the container keeps running with loopback only, mirroring the
+/// daemon's fallback when a rootless TAP cannot be created.
+async fn attach_to_network(
+    record: &MonitorRecord,
+    cfg: &MonitorConfig,
+    pid: Option<i32>,
+) -> Option<NetworkLease> {
+    let pid = pid?;
+    if !crate::net_broker::is_custom_network(&record.network) {
+        return None;
+    }
+    let root = cfg.containers_root.clone();
+    let network = record.network.clone();
+    let id = record.id.clone();
+    let name = record.name.clone();
+    let aliases = record.aliases.clone();
+    let bundle = record.bundle.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let socket = crate::net_broker::ensure_broker(&root, &network)?;
+        let ip = crate::net_broker::attach(&socket, &id, &name, pid, &aliases, &bundle)?;
+        Ok::<_, anyhow::Error>(NetworkLease { socket, id, ip })
+    })
+    .await;
+    match result {
+        Ok(Ok(lease)) => Some(lease),
+        Ok(Err(err)) => {
+            tracing::warn!(
+                container = %record.id,
+                network = %record.network,
+                error = %err,
+                "network attach skipped (container keeps loopback only)"
+            );
+            None
+        }
+        Err(err) => {
+            tracing::warn!(container = %record.id, error = %err, "network attach task failed");
             None
         }
     }

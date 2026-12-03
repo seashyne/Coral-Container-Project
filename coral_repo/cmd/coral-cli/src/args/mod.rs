@@ -57,6 +57,18 @@ pub struct MonitorArgs {
     pub root: PathBuf,
 }
 
+/// Arguments for the hidden `coral __net-broker` entry point.
+#[derive(Debug, Args)]
+pub struct NetBrokerArgs {
+    /// User-defined network whose L2 switch this broker owns
+    #[arg(long)]
+    pub network: String,
+
+    /// Daemonless container root (`<root>/<id>/...`); broker state lives in `<root>/../networks/`
+    #[arg(long)]
+    pub root: PathBuf,
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "coral",
@@ -257,6 +269,10 @@ pub enum Commands {
     /// (internal) Run the daemonless container monitor loop
     #[command(hide = true, name = "__monitor")]
     Monitor(MonitorArgs),
+
+    /// (internal) Run the per-network L2 switch broker for daemonless containers
+    #[command(hide = true, name = "__net-broker")]
+    NetBroker(NetBrokerArgs),
 
     /// Query Kubernetes CRI v1 RuntimeService Status (`RuntimeReady`, `NetworkReady`, verbose info)
     CriStatus(CriStatusArgs),

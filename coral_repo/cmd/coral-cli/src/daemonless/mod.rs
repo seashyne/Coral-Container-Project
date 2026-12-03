@@ -81,6 +81,7 @@ pub fn run_monitor_process(id: &str, root: &Path) -> Result<()> {
     let cfg = coral_monitor::MonitorConfig {
         coral_bin: std::env::current_exe().context("resolve coral executable")?,
         runtime_root: root.join(id).join("oci"),
+        containers_root: root.to_path_buf(),
         log_policy: coral_monitor::LogRotationPolicy::default(),
     };
     crate::dispatch::run_async(coral_monitor::run_monitor(record, state, cfg))

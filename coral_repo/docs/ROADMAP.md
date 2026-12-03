@@ -162,6 +162,7 @@
 | **14.2 Per-container monitor + durable state** | `pkg/monitor` (`spawn.rs`, `health.rs`, `state.rs`), `pkg/runtime` (`store.rs`) | Monitor process ต่อคอนเทนเนอร์ (double-fork + `setsid`) ดูแล log, restart backoff, healthcheck, stop escalation และเขียน `monitor.json` แบบ atomic ภายใต้ `~/.local/state/coral/containers/<id>/` พร้อม reconcile PID ที่ตายแล้ว | Done |
 | **14.3 `coral run -d --local` + local CLI paths** | `coral-cli` (`daemonless/{run,ps,logs,lifecycle}.rs`, `local_run.rs`) | รัน daemonless แบบ opt-in, `ps` รวม local+daemon พร้อมคอลัมน์ `SOURCE`, `logs -f/--tail`, `stop`, `rm -f`, `exec` และ `inspect` อ่าน state บนดิสก์ได้แม้ไม่มี daemon | Done |
 | **14.4 `coral generate systemd --local`** | `coral-cli` (`generate.rs`, `args/generate.rs`) | สร้าง systemd user unit ที่รัน `coral run -d --local` (ไม่มี `ExecStopPost rm`) เพื่อ autostart โดยไม่ต้องมี daemon | Done |
+| **14.5 Per-network broker for daemonless custom networks** | `pkg/monitor` (`net_broker.rs`, `net_broker/{client,tests}.rs`, `spawn.rs`), `coral-cli` (`args/mod.rs`, `dispatch/mod.rs`, `daemonless/ps.rs`) | `coral __net-broker` ถือ `RootlessVSwitch` ต่อ network (flock กันสตาร์ทซ้อน), IPAM คง IP ข้าม restart, rewrite `/etc/hosts` แบบ in-place (คง inode ให้ bind mount เห็นสด), detach อัตโนมัติเมื่อ container หยุด/restart และปิด broker เมื่อสมาชิกสุดท้ายออก; `ps`/`inspect` แสดง IP | Done |
 
 ---
 

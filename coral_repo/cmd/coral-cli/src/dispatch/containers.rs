@@ -77,10 +77,17 @@ pub(crate) fn inspect(ctx: &Ctx, args: InspectArgs) -> Result<ExitCode> {
         .or_else(|_| StateStore::new(local_root.join(&id).join("oci")).load(&id))
         .with_context(|| format!("inspect container '{id}'"))?;
     let spec = OciSpec::from_file(st.bundle.join("config.json")).ok();
-    let info = serde_json::json!({
+    let mut info = serde_json::json!({
         "state": st,
         "spec": spec,
     });
+    // Daemonless containers keep monitor-level details (network IP, restarts, health) in
+    // `monitor.json` next to the OCI state.
+    if let Ok(raw) = std::fs::read_to_string(local_root.join(&id).join("monitor.json"))
+        && let Ok(record) = serde_json::from_str::<serde_json::Value>(&raw)
+    {
+        info["monitor"] = record;
+    }
     println!("{}", serde_json::to_string_pretty(&info)?);
     Ok(ExitCode::SUCCESS)
 }

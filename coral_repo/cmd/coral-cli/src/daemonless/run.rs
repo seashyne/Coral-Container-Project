@@ -74,7 +74,8 @@ pub fn run_detached(
         log_path: dir.join("logs").join("container.log"),
         ports: args.ports.clone(),
         network: args.network.clone(),
-        aliases: Vec::new(),
+        aliases: args.network_aliases.clone(),
+        ip: None,
         created_at: now_nanos(),
         message: String::new(),
     };
