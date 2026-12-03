@@ -45,4 +45,8 @@ pub enum NetError {
     /// carries its own context instead of a prefix that only fits one of them.
     #[error("{0}")]
     Validation(String),
+    /// Two specs resolved to the same host socket. Kept apart from `Validation` so the daemon can
+    /// answer `AlreadyExists` (a conflict) rather than `InvalidArgument` (a malformed request).
+    #[error("{0}")]
+    DuplicatePort(String),
 }

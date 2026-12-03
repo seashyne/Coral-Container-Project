@@ -1,10 +1,10 @@
 //! Forks dedicated background TCP & UDP forwarder processes (keeping the parent
 //! single-threaded for POSIX-safe `fork`/`unshare`) and stops them when dropped.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use coral_net::{PortMapping, PortProtocol};
 use coral_runtime::StateStore;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io;
 use std::net::{Shutdown, SocketAddr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -67,101 +67,86 @@ impl ForkedPortProxies {
         state_root: &Path,
         container_id: &str,
     ) -> Result<Self> {
+        let mappings = PortMapping::resolve_specs(specs)?;
+        // A `:0` spec is filled in by the kernel at bind time, so the record has to be rewritten.
+        let had_ephemeral = mappings.iter().any(PortMapping::is_ephemeral);
         let mut pids = Vec::new();
         let mut resolved = Vec::new();
-        let mut had_ephemeral = false;
-        let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
-        for raw in specs {
-            for pm in PortMapping::parse_many(raw)? {
-                if pm.is_ephemeral() {
-                    // The kernel hands out a distinct free port per `:0`, so there is nothing to
-                    // compare against; recording it below would also collide across replicas.
-                    had_ephemeral = true;
-                } else if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
-                    // Docker rejects `-p 8080:80 -p 8080:81` up front; catching it here gives a
-                    // clear message instead of a bind failure after the container is running.
-                    bail!(
-                        "host port {}:{}/{} is published more than once",
-                        pm.bind_ip,
-                        pm.host_port,
-                        pm.protocol
-                    );
-                }
-                if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
-                    resolved.push(pm);
-                    continue;
-                }
-                let listen_addr = format!("{}:{}", pm.bind_ip, pm.host_port);
-                let container_port = pm.container_port;
-                let state_root_buf = state_root.to_path_buf();
-                let cid_str = container_id.to_string();
-
-                let pid = match pm.protocol {
-                    PortProtocol::Tcp => {
-                        let listener = TcpListener::bind(&listen_addr)
-                            .with_context(|| format!("bind TCP port forwarder on {listen_addr}"))?;
-                        let mut bound = pm;
-                        bound.host_port = listener.local_addr()?.port();
-                        let v6 = ipv6_companion(&bound, coral_net::bind_tcp_v6_any);
-                        let sr_v6 = state_root_buf.clone();
-                        let cid_v6 = cid_str.clone();
-                        let pid = fork_proxy_child(move || {
-                            if let Some(v6) = v6 {
-                                std::thread::spawn(move || {
-                                    run_tcp_proxy_loop(
-                                        v6,
-                                        is_bridge_net,
-                                        sr_v6,
-                                        cid_v6,
-                                        container_port,
-                                    );
-                                });
-                            }
-                            run_tcp_proxy_loop(
-                                listener,
-                                is_bridge_net,
-                                state_root_buf,
-                                cid_str,
-                                container_port,
-                            );
-                        })?;
-                        resolved.push(bound);
-                        pid
-                    }
-                    PortProtocol::Udp => {
-                        let host_sock = UdpSocket::bind(&listen_addr)
-                            .with_context(|| format!("bind UDP port forwarder on {listen_addr}"))?;
-                        let mut bound = pm;
-                        bound.host_port = host_sock.local_addr()?.port();
-                        let v6 = ipv6_companion(&bound, coral_net::bind_udp_v6_any);
-                        let sr_v6 = state_root_buf.clone();
-                        let cid_v6 = cid_str.clone();
-                        let pid = fork_proxy_child(move || {
-                            if let Some(v6) = v6 {
-                                std::thread::spawn(move || {
-                                    run_udp_proxy_loop(
-                                        v6,
-                                        is_bridge_net,
-                                        sr_v6,
-                                        cid_v6,
-                                        container_port,
-                                    );
-                                });
-                            }
-                            run_udp_proxy_loop(
-                                host_sock,
-                                is_bridge_net,
-                                state_root_buf,
-                                cid_str,
-                                container_port,
-                            );
-                        })?;
-                        resolved.push(bound);
-                        pid
-                    }
-                };
-                pids.push(pid);
+        for pm in mappings {
+            if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
+                resolved.push(pm);
+                continue;
             }
+            let listen_addr = format!("{}:{}", pm.bind_ip, pm.host_port);
+            let container_port = pm.container_port;
+            let state_root_buf = state_root.to_path_buf();
+            let cid_str = container_id.to_string();
+
+            let pid = match pm.protocol {
+                PortProtocol::Tcp => {
+                    let listener = TcpListener::bind(&listen_addr)
+                        .with_context(|| format!("bind TCP port forwarder on {listen_addr}"))?;
+                    let mut bound = pm;
+                    bound.host_port = listener.local_addr()?.port();
+                    let v6 = ipv6_companion(&bound, coral_net::bind_tcp_v6_any);
+                    let sr_v6 = state_root_buf.clone();
+                    let cid_v6 = cid_str.clone();
+                    let pid = fork_proxy_child(move || {
+                        if let Some(v6) = v6 {
+                            std::thread::spawn(move || {
+                                run_tcp_proxy_loop(
+                                    v6,
+                                    is_bridge_net,
+                                    sr_v6,
+                                    cid_v6,
+                                    container_port,
+                                );
+                            });
+                        }
+                        run_tcp_proxy_loop(
+                            listener,
+                            is_bridge_net,
+                            state_root_buf,
+                            cid_str,
+                            container_port,
+                        );
+                    })?;
+                    resolved.push(bound);
+                    pid
+                }
+                PortProtocol::Udp => {
+                    let host_sock = UdpSocket::bind(&listen_addr)
+                        .with_context(|| format!("bind UDP port forwarder on {listen_addr}"))?;
+                    let mut bound = pm;
+                    bound.host_port = host_sock.local_addr()?.port();
+                    let v6 = ipv6_companion(&bound, coral_net::bind_udp_v6_any);
+                    let sr_v6 = state_root_buf.clone();
+                    let cid_v6 = cid_str.clone();
+                    let pid = fork_proxy_child(move || {
+                        if let Some(v6) = v6 {
+                            std::thread::spawn(move || {
+                                run_udp_proxy_loop(
+                                    v6,
+                                    is_bridge_net,
+                                    sr_v6,
+                                    cid_v6,
+                                    container_port,
+                                );
+                            });
+                        }
+                        run_udp_proxy_loop(
+                            host_sock,
+                            is_bridge_net,
+                            state_root_buf,
+                            cid_str,
+                            container_port,
+                        );
+                    })?;
+                    resolved.push(bound);
+                    pid
+                }
+            };
+            pids.push(pid);
         }
         Ok(Self {
             pids,

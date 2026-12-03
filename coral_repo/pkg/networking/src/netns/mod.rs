@@ -7,6 +7,7 @@ mod tests;
 
 use crate::NetError;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 pub use connector::{connect_container_port, connect_container_udp};
 
@@ -140,6 +141,36 @@ impl PortMapping {
                 protocol,
             })
             .collect())
+    }
+
+    /// Expands every spec and rejects a host socket published twice, as Docker does.
+    ///
+    /// `parse_many` only sees one spec at a time, so collisions *across* specs (`-p 8080:80
+    /// -p 8080:81`, or a range that overlaps a later single port) have to be caught here, before
+    /// anything binds. Ephemeral (`:0`) specs are exempt: the kernel hands out a distinct free
+    /// port per request, so two of them can never collide. Mappings come back in request order,
+    /// with `:0` still unresolved for the binder to fill in.
+    pub fn resolve_specs<I, S>(specs: I) -> Result<Vec<Self>, NetError>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<str>,
+    {
+        let mut resolved = Vec::new();
+        let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
+        for raw in specs {
+            for pm in Self::parse_many(raw.as_ref())? {
+                if !pm.is_ephemeral()
+                    && !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol))
+                {
+                    return Err(NetError::DuplicatePort(format!(
+                        "host port {}:{}/{} is published more than once",
+                        pm.bind_ip, pm.host_port, pm.protocol
+                    )));
+                }
+                resolved.push(pm);
+            }
+        }
+        Ok(resolved)
     }
 
     /// True when the host port is `0`, i.e. the kernel picks a free port at bind time.

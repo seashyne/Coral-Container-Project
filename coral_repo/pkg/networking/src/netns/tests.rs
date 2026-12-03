@@ -81,6 +81,81 @@ fn accepts_ephemeral_host_ports() {
 }
 
 #[test]
+fn rejects_the_same_host_port_twice() {
+    // Docker fails the whole `run`, so this must be an error rather than "last one wins".
+    let err = PortMapping::resolve_specs(["8080:80", "8080:81"]).unwrap_err();
+    match err {
+        NetError::DuplicatePort(msg) => assert_eq!(
+            msg,
+            "host port 0.0.0.0:8080/tcp is published more than once"
+        ),
+        other => panic!("expected DuplicatePort, got {other:?}"),
+    }
+
+    // A repeat of the *same* spec is a duplicate too, not a no-op.
+    assert!(matches!(
+        PortMapping::resolve_specs(["8080:80", "8080:80"]),
+        Err(NetError::DuplicatePort(_))
+    ));
+}
+
+#[test]
+fn rejects_duplicates_created_by_range_expansion() {
+    // Neither spec is duplicated on its own; the collision only appears once the range expands.
+    assert!(matches!(
+        PortMapping::resolve_specs(["8000-8001:80-81", "8001:8080"]),
+        Err(NetError::DuplicatePort(_))
+    ));
+    assert!(matches!(
+        PortMapping::resolve_specs(["7000-7002:70-72", "7001:90"]),
+        Err(NetError::DuplicatePort(_))
+    ));
+}
+
+#[test]
+fn allows_the_same_port_number_on_different_sockets() {
+    // Distinct protocols and distinct bind addresses are distinct sockets, as in Docker.
+    let tcp_udp = PortMapping::resolve_specs(["8080:80", "8080:80/udp"]).unwrap();
+    assert_eq!(tcp_udp.len(), 2);
+    assert_ne!(tcp_udp[0].protocol, tcp_udp[1].protocol);
+
+    let two_ips = PortMapping::resolve_specs(["127.0.0.1:8080:80", "127.0.0.2:8080:80"]).unwrap();
+    assert_eq!(two_ips.len(), 2);
+    assert_ne!(two_ips[0].bind_ip, two_ips[1].bind_ip);
+}
+
+#[test]
+fn allows_repeated_ephemeral_host_ports() {
+    // Each `:0` is handed a different free port by the kernel, so it can never collide.
+    let list = PortMapping::resolve_specs(["0:80", "0:81"]).unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().all(PortMapping::is_ephemeral));
+}
+
+#[test]
+fn resolves_specs_in_request_order() {
+    let list = PortMapping::resolve_specs(["9000-9001:80-81", "7000:70/udp"]).unwrap();
+    let seen: Vec<(u16, u16, PortProtocol)> = list
+        .iter()
+        .map(|m| (m.host_port, m.container_port, m.protocol))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            (9000, 80, PortProtocol::Tcp),
+            (9001, 81, PortProtocol::Tcp),
+            (7000, 70, PortProtocol::Udp),
+        ]
+    );
+
+    // Parse errors still surface from the shared entry point.
+    assert!(matches!(
+        PortMapping::resolve_specs(["8080:80", "nope"]),
+        Err(NetError::Validation(_))
+    ));
+}
+
+#[test]
 fn serializes_resolved_mappings_back_to_specs() {
     let pm = PortMapping {
         bind_ip: "0.0.0.0".into(),

@@ -2,7 +2,7 @@
 //! mappings across both `--network host` and `--network bridge` (`CLONE_NEWNET`).
 
 use coral_net::{PortMapping, PortProtocol};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -60,32 +60,18 @@ pub(crate) async fn spawn_port_forwarders(
     is_bridge_net: bool,
     runtime_root: &Path,
 ) -> Result<PortForwarders, Status> {
+    let specs: Vec<&str> = raw_ports
+        .split(['\n', ','])
+        .map(str::trim)
+        .filter(|spec| !spec.is_empty())
+        .collect();
+    let mappings = PortMapping::resolve_specs(specs).map_err(|err| match err {
+        // A conflict is a 409-style answer, not a malformed request.
+        coral_net::NetError::DuplicatePort(msg) => Status::already_exists(msg),
+        other => Status::invalid_argument(format!("invalid port mapping: {other}")),
+    })?;
+    let had_ephemeral = mappings.iter().any(PortMapping::is_ephemeral);
     let mut handles = Vec::new();
-    let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
-    let mut mappings = Vec::new();
-    let mut had_ephemeral = false;
-    for item in raw_ports.split(['\n', ',']) {
-        let trimmed = item.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        let parsed = PortMapping::parse_many(trimmed)
-            .map_err(|e| Status::invalid_argument(format!("invalid port mapping: {e}")))?;
-        for pm in parsed {
-            if pm.is_ephemeral() {
-                // Each `:0` gets its own free port, so there is no duplicate to detect.
-                had_ephemeral = true;
-            } else if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
-                // Docker rejects a host port published twice instead of failing at bind time.
-                return Err(Status::already_exists(format!(
-                    "host port {}:{}/{} is published more than once",
-                    pm.bind_ip, pm.host_port, pm.protocol
-                )));
-            }
-            mappings.push(pm);
-        }
-    }
-
     let mut resolved = Vec::with_capacity(mappings.len());
     for pm in mappings {
         if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
@@ -349,4 +335,37 @@ fn spawn_udp_forwarder(
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every rejection happens before the first bind, so these run without extra privileges.
+    #[tokio::test]
+    async fn rejects_duplicate_and_malformed_specs_before_binding() {
+        let err = spawn_port_forwarders("c1", "8080:80,8080:81", false, Path::new("/tmp"))
+            .await
+            .err()
+            .expect("a host port published twice must fail");
+        assert_eq!(err.code(), tonic::Code::AlreadyExists);
+        assert_eq!(
+            err.message(),
+            "host port 0.0.0.0:8080/tcp is published more than once"
+        );
+
+        // The same collision can come out of a range expansion, and newlines are separators too.
+        let err =
+            spawn_port_forwarders("c1", "9000-9001:80-81\n9001:8080", false, Path::new("/tmp"))
+                .await
+                .err()
+                .expect("an overlapping range must fail");
+        assert_eq!(err.code(), tonic::Code::AlreadyExists);
+
+        let err = spawn_port_forwarders("c1", "8080:80,bogus", false, Path::new("/tmp"))
+            .await
+            .err()
+            .expect("a malformed spec must fail");
+        assert_eq!(err.code(), tonic::Code::InvalidArgument);
+    }
 }
