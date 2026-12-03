@@ -27,7 +27,7 @@ pub use images::{
 pub use machine::{MachineAction, MachineArgs};
 pub use misc::{
     CompletionArgs, CriStatusArgs, KeygenArgs, SbomArgs, ScanArgs, SecurityAction, SecurityArgs,
-    SignArgs, VerifyArgs,
+    SignArgs, VerifyArgs, WebAction, WebArgs,
 };
 pub use network::{NetworkAction, NetworkArgs};
 pub use oci::{CniConfigArgs, CreateArgs, DeleteArgs, KillArgs, SpecArgs, StartArgs, StateArgs};
@@ -233,6 +233,9 @@ pub enum Commands {
 
     /// Audit Coral host, daemon, and running container security posture (`coral security audit`)
     Security(SecurityArgs),
+
+    /// Pair and open the built-in Coral Mobile Companion PWA (`coral web qr`)
+    Web(WebArgs),
 
     /// Query Kubernetes CRI v1 RuntimeService Status (`RuntimeReady`, `NetworkReady`, verbose info)
     CriStatus(CriStatusArgs),

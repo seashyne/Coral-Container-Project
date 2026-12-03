@@ -22,6 +22,27 @@ pub enum SecurityAction {
     },
 }
 
+/// Arguments for `coral web` (Coral Mobile Companion PWA helpers).
+#[derive(Debug, Args)]
+pub struct WebArgs {
+    #[command(subcommand)]
+    pub action: WebAction,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WebAction {
+    /// Print a scannable terminal QR code to pair Coral Mobile PWA from iOS/Android
+    Qr {
+        /// Base URL of `coral-daemon --web-listen` (auto-detects LAN IP:9090 when omitted)
+        #[arg(long)]
+        url: Option<String>,
+
+        /// Optional Bearer token embedded in the URL fragment (`#token=...`; defaults to CORAL_AUTH_TOKEN)
+        #[arg(long, env = "CORAL_AUTH_TOKEN")]
+        token: Option<String>,
+    },
+}
+
 /// Arguments for `coral keygen`.
 #[derive(Debug, Args)]
 pub struct KeygenArgs {

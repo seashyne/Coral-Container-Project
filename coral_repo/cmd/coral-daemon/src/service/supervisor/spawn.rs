@@ -167,6 +167,7 @@ pub(crate) fn spawn_container_supervisor(launch: SupervisorLaunch) -> JoinHandle
 
             {
                 let mut guard = store.write().await;
+                let alert_hook = guard.alert_webhook.clone();
                 if let Some(ctr) = guard.containers.get_mut(&cid) {
                     let (exit_code, stderr_tail, start_err) = match run_result {
                         Ok((code, err_str)) => (code, err_str, None),
@@ -175,6 +176,8 @@ pub(crate) fn spawn_container_supervisor(launch: SupervisorLaunch) -> JoinHandle
 
                     ctr.exit_code = exit_code;
                     ctr.finished_at = finished_at;
+                    let mut crash_alert: Option<(Option<String>, String, String, String, i32, String)> =
+                        None;
                     if let Some(se) = start_err {
                         warn!(container_id = %cid, err = %se, "failed to launch coral binary");
                         ctr.reason = "StartError".into();
@@ -186,8 +189,36 @@ pub(crate) fn spawn_container_supervisor(launch: SupervisorLaunch) -> JoinHandle
                             "Error".into()
                         };
                         if exit_code != 0 {
+                            if !ctr.stopped_by_user {
+                                let cname = ctr
+                                    .config
+                                    .metadata
+                                    .as_ref()
+                                    .map(|m| m.name.clone())
+                                    .filter(|n| !n.is_empty())
+                                    .unwrap_or_else(|| cid.clone());
+                                let img = ctr
+                                    .config
+                                    .image
+                                    .as_ref()
+                                    .map(|i| i.image.clone())
+                                    .unwrap_or_default();
+                                crash_alert = Some((
+                                    None,
+                                    cid.clone(),
+                                    cname,
+                                    img,
+                                    exit_code,
+                                    stderr_tail.clone(),
+                                ));
+                            }
                             ctr.message = stderr_tail;
                         }
+                    }
+                    if let Some((_, aid, aname, aimg, acode, aerr)) = crash_alert {
+                        crate::service::web_ui::alerts::spawn_crash_alert(
+                            alert_hook, aid, aname, aimg, acode, aerr,
+                        );
                     }
 
                     let policy = RestartPolicy::parse(&ctr.restart_policy);

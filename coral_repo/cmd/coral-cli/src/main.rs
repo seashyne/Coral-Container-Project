@@ -9,6 +9,7 @@ mod local_run;
 mod nextgen;
 mod port_proxy;
 mod progress_bar;
+mod qr;
 mod run_resolve;
 mod units;
 

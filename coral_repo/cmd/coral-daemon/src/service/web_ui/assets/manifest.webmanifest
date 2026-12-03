@@ -1,0 +1,17 @@
+{
+  "name": "Coral Mobile Companion",
+  "short_name": "Coral",
+  "description": "Monitor and control your Coral containers, logs, CIS audit, and CVE scans from mobile.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#ff5a4f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

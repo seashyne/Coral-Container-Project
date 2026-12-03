@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#ff5a4f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Coral Mobile</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/app.css" />
+  <script defer src="/api.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/icon.svg" alt="" width="28" height="28" />
+      <div>
+        <h1>Coral Mobile</h1>
+        <p id="host-sub" class="sub">Connecting…</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="conn-pill" class="pill">Offline</span>
+      <button id="refresh-btn" type="button" class="icon-btn" aria-label="Refresh">↻</button>
+    </div>
+  </header>
+
+  <!-- Auth Gate (shown only when daemon enforces CORAL_AUTH_TOKEN) -->
+  <section id="auth-gate" class="auth-gate" hidden>
+    <form id="auth-form" class="card auth-card">
+      <h2>Sign in to Coral</h2>
+      <p class="muted">Enter your daemon Bearer token or scan the QR code from <code>coral web qr</code>.</p>
+      <label class="field-wrap">
+        <span>Bearer Token</span>
+        <input id="auth-token-input" type="password" autocomplete="current-password" required placeholder="CORAL_AUTH_TOKEN" />
+      </label>
+      <p id="auth-error" class="err-text" hidden></p>
+      <button type="submit" class="btn primary full">Connect</button>
+    </form>
+  </section>
+
+  <main id="app-main" class="main" hidden>
+    <!-- Tab 1: Overview -->
+    <section id="tab-home" class="pane">
+      <div class="kpi-grid">
+        <article class="card kpi">
+          <span class="kpi-label">Running</span>
+          <strong id="kpi-running" class="kpi-val">0</strong>
+          <span id="kpi-total" class="muted small">0 total</span>
+        </article>
+        <article class="card kpi">
+          <span class="kpi-label">CIS Score</span>
+          <strong id="kpi-cis" class="kpi-val">—</strong>
+          <span id="kpi-sec-sub" class="muted small">Host audit</span>
+        </article>
+        <article class="card kpi">
+          <span class="kpi-label">Images</span>
+          <strong id="kpi-images" class="kpi-val">0</strong>
+          <span id="kpi-disk" class="muted small">0 B</span>
+        </article>
+        <article class="card kpi">
+          <span class="kpi-label">Pods</span>
+          <strong id="kpi-pods" class="kpi-val">0</strong>
+          <span id="kpi-rootless" class="muted small">Rootless</span>
+        </article>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Active Containers</h2>
+          <button type="button" class="btn sm" data-go-tab="containers">View all</button>
+        </div>
+        <div id="home-containers" class="stack"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Containers -->
+    <section id="tab-containers" class="pane" hidden>
+      <div class="search-row">
+        <input id="ctr-search" type="search" placeholder="Filter containers or images…" aria-label="Filter containers" />
+      </div>
+      <div id="ctr-list" class="stack"></div>
+    </section>
+
+    <!-- Tab 3: Security (CIS Audit & CVE Scan) -->
+    <section id="tab-security" class="pane" hidden>
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>CIS Security Audit</h2>
+            <p class="muted small">Live kernel, socket, and container posture</p>
+          </div>
+          <button id="run-audit-btn" type="button" class="btn primary sm">Run Audit</button>
+        </div>
+        <div id="audit-list" class="stack"></div>
+      </div>
+
+      <div class="card">
+        <h2>CVE Scanner (OSV.dev)</h2>
+        <form id="scan-form" class="scan-row">
+          <input id="scan-image" type="text" value="alpine:3.20" placeholder="Image tag (e.g. alpine:3.20)" required />
+          <button id="scan-btn" type="submit" class="btn primary sm">Scan</button>
+        </form>
+        <pre id="scan-out" class="console">Select an image to scan OS packages for CVEs.</pre>
+      </div>
+    </section>
+
+    <!-- Tab 4: Images & Session -->
+    <section id="tab-images" class="pane" hidden>
+      <div class="card">
+        <div class="card-head">
+          <h2>Installed Images</h2>
+          <button id="signout-btn" type="button" class="btn sm danger" hidden>Sign out</button>
+        </div>
+        <div id="img-list" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialog with Light-Dismiss (Modern Web Guidance) -->
+  <dialog id="log-dialog" class="sheet" closedby="any" aria-labelledby="log-title">
+    <div class="sheet-head">
+      <div>
+        <h2 id="log-title">Container Logs</h2>
+        <p id="log-meta" class="muted small"></p>
+      </div>
+      <button id="log-close-btn" type="button" class="icon-btn" aria-label="Close logs">✕</button>
+    </div>
+    <pre id="log-body" class="console tall"></pre>
+    <div class="sheet-foot">
+      <button id="log-refresh-btn" type="button" class="btn sm">Refresh</button>
+      <button id="log-done-btn" type="button" class="btn primary sm">Done</button>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <nav id="bottom-nav" class="bottom-nav" aria-label="Primary navigation" hidden>
+    <button type="button" class="nav-btn active" data-tab="home" aria-current="page">
+      <span class="nav-ic">◎</span><span>Home</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="containers">
+      <span class="nav-ic">◫</span><span>Containers</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="security">
+      <span class="nav-ic">⛨</span><span>Security</span>
+    </button>
+    <button type="button" class="nav-btn" data-tab="images">
+      <span class="nav-ic">◧</span><span>Images</span>
+    </button>
+  </nav>
+</body>
+</html>

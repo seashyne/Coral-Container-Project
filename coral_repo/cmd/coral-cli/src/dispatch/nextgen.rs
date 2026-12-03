@@ -279,3 +279,25 @@ pub(crate) fn security(ctx: &Ctx, args: crate::args::SecurityArgs) -> Result<Exi
         }
     }
 }
+
+pub(crate) fn web(_ctx: &Ctx, args: crate::args::WebArgs) -> Result<ExitCode> {
+    match args.action {
+        crate::args::WebAction::Qr { url, token } => {
+            let base = url
+                .map(|s| s.trim().trim_end_matches('/').to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| format!("http://{}:9090", crate::qr::detect_lan_ip()));
+            let pair_url = match token.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(tok) => format!("{base}/#token={tok}"),
+                None => format!("{base}/"),
+            };
+            let qr = crate::qr::render_terminal_qr(&pair_url)?;
+            println!("{qr}");
+            println!("Coral Mobile Companion PWA Pairing URL:");
+            println!("  {pair_url}");
+            println!("Tip: Start daemon with `coral-daemon --web-listen 0.0.0.0:9090 --auth-token <SECRET>`");
+            println!("     Then scan on iOS Safari / Android Chrome and tap 'Add to Home Screen'.");
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}

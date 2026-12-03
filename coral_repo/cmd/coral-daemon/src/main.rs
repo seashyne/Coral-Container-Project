@@ -88,9 +88,17 @@ struct Args {
     #[arg(long, default_value_t = false)]
     no_docker_socket: bool,
 
-    /// Optional Bearer auth token required on TCP gRPC requests (recommended when binding non-loopback)
+    /// Optional Bearer auth token required on TCP gRPC & Mobile Web UI requests (recommended when binding non-loopback)
     #[arg(long, env = "CORAL_AUTH_TOKEN")]
     auth_token: Option<String>,
+
+    /// Optional Coral Mobile Companion PWA & REST API listen address (e.g. `0.0.0.0:9090`)
+    #[arg(long, env = "CORAL_WEB_LISTEN")]
+    web_listen: Option<SocketAddr>,
+
+    /// Optional HTTP webhook URL notified when a container crashes (Discord/Slack/ntfy JSON)
+    #[arg(long, env = "CORAL_ALERT_WEBHOOK")]
+    alert_webhook: Option<String>,
 }
 
 #[tokio::main]
@@ -134,11 +142,13 @@ async fn main() -> Result<()> {
         args.log_max_size_mb.saturating_mul(1024 * 1024),
         args.log_max_files,
     )
-    .with_auto_gc(args.auto_gc_interval_secs);
+    .with_auto_gc(args.auto_gc_interval_secs)
+    .with_alert_webhook(args.alert_webhook);
     let (shutdown_tx, mut shutdown_rx_tcp) = watch::channel(false);
     let mut shutdown_rx_uds = shutdown_tx.subscribe();
     let shutdown_rx_metrics = shutdown_tx.subscribe();
     let shutdown_rx_docker = shutdown_tx.subscribe();
+    let shutdown_rx_web = shutdown_tx.subscribe();
     tokio::spawn(async move {
         let _ = tokio::signal::ctrl_c().await;
         info!("received shutdown signal, stopping coral-daemon");
@@ -223,6 +233,37 @@ async fn main() -> Result<()> {
             }
             Err(e) => {
                 tracing::warn!(addr = %metrics_addr, err = %e, "could not bind Prometheus /metrics listener (continuing without /metrics)");
+            }
+        }
+    }
+
+    if let Some(web_addr) = args.web_listen {
+        if !web_addr.ip().is_loopback() && auth_token.is_none() {
+            tracing::warn!(
+                web_listen = %web_addr,
+                "SECURITY WARNING: Coral Mobile PWA is bound to a non-loopback address without --auth-token / CORAL_AUTH_TOKEN"
+            );
+        }
+        match tokio::net::TcpListener::bind(web_addr).await {
+            Ok(listener) => {
+                let web_svc = service.clone();
+                let web_tok = auth_token.clone();
+                info!(
+                    url = %format!("http://{web_addr}/"),
+                    "starting Coral Mobile Companion PWA & REST API"
+                );
+                tokio::spawn(async move {
+                    coral_daemon::service::web_ui::serve_web_ui(
+                        web_svc,
+                        listener,
+                        web_tok,
+                        shutdown_rx_web,
+                    )
+                    .await;
+                });
+            }
+            Err(e) => {
+                tracing::warn!(addr = %web_addr, err = %e, "could not bind Coral Mobile PWA listener");
             }
         }
     }
