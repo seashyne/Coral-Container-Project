@@ -1,6 +1,6 @@
 //! Runs the container binary while streaming stdout/stderr into the rotating log file.
 
-use super::log_writer::{LogDriver, LogRotationPolicy, RotatingLogWriter};
+use crate::log_writer::{LogDriver, LogRotationPolicy, RotatingLogWriter};
 use coral_oci::OciSpec;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
-pub(super) async fn run_container_streaming_logs(
+pub async fn run_container_streaming_logs(
     coral_bin: &PathBuf,
     runtime_root: &PathBuf,
     bundle_dir: &PathBuf,

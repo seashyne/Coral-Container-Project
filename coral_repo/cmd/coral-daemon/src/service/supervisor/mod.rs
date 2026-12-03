@@ -3,13 +3,9 @@
 //! background Healthcheck probes (`coral.health.cmd`).
 
 mod health;
-mod log_writer;
-mod policy;
-mod run;
 mod spawn;
 #[cfg(test)]
 mod tests;
 
-pub use log_writer::LogRotationPolicy;
-pub use policy::RestartPolicy;
+pub use coral_monitor::{LogRotationPolicy, RestartPolicy};
 pub(crate) use spawn::{SupervisorLaunch, spawn_container_supervisor};

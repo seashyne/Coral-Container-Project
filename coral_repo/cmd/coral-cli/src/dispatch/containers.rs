@@ -69,9 +69,12 @@ pub(crate) fn inspect(ctx: &Ctx, args: InspectArgs) -> Result<ExitCode> {
         println!("{json}");
         return Ok(ExitCode::SUCCESS);
     }
+    let local_root = crate::daemonless::state_root();
     let st = StateStore::new(&ctx.state_root)
         .load(&id)
         .or_else(|_| StateStore::new(ctx.state_root.join("daemon/runtime-state")).load(&id))
+        .or_else(|_| StateStore::new(&local_root).load(&id))
+        .or_else(|_| StateStore::new(local_root.join(&id).join("oci")).load(&id))
         .with_context(|| format!("inspect container '{id}'"))?;
     let spec = OciSpec::from_file(st.bundle.join("config.json")).ok();
     let info = serde_json::json!({
@@ -88,7 +91,14 @@ pub(crate) fn cp(ctx: &Ctx, args: CpArgs) -> Result<ExitCode> {
 }
 
 pub(crate) fn ps(ctx: &Ctx) -> Result<ExitCode> {
-    run_async(daemon_client::cmd_ps(&ctx.addr))?;
+    let local_rows = crate::daemonless::ps::print_rows();
+    match run_async(daemon_client::cmd_ps(&ctx.addr)) {
+        Ok(()) => {}
+        Err(err) if local_rows > 0 => {
+            eprintln!("note: coral-daemon unavailable ({err:#})");
+        }
+        Err(err) => return Err(err),
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -99,9 +109,15 @@ pub(crate) fn logs(ctx: &Ctx, args: LogsArgs) -> Result<ExitCode> {
         follow,
         tail,
     } = args;
-    run_async(daemon_client::cmd_logs(
+    if let Err(err) = run_async(daemon_client::cmd_logs(
         &ctx.addr, &id, status, follow, tail,
-    ))?;
+    )) {
+        if crate::daemonless::owns(&id) {
+            crate::daemonless::logs::show_logs(&id, tail, follow)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        return Err(err);
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -116,7 +132,7 @@ pub(crate) fn exec(ctx: &Ctx, args: ExecArgs) -> Result<ExitCode> {
         timeout,
         cmd,
     } = args;
-    if local || interactive || tty {
+    if local || interactive || tty || crate::daemonless::owns(&id) {
         // Single-threaded `setns()` directly into live container's namespaces!
         // Auto-detects containers running in either local state_root or coral-daemon's runtime-state.
         let exec_opts = ExecOptions {
@@ -126,12 +142,15 @@ pub(crate) fn exec(ctx: &Ctx, args: ExecArgs) -> Result<ExitCode> {
             tty,
             interactive,
         };
+        let daemonless_rt = crate::daemonless::state_root().join(&id).join("oci");
         let target_mgr = if StateStore::new(&ctx.state_root).load(&id).is_ok() {
             ctx.mgr.clone()
         } else {
             let daemon_rt = ctx.state_root.join("daemon/runtime-state");
             if StateStore::new(&daemon_rt).load(&id).is_ok() {
                 ContainerManager::new(daemon_rt, CgroupManager::detect())
+            } else if StateStore::new(&daemonless_rt).load(&id).is_ok() {
+                ContainerManager::new(daemonless_rt, CgroupManager::detect())
             } else {
                 ctx.mgr.clone()
             }
@@ -147,7 +166,13 @@ pub(crate) fn exec(ctx: &Ctx, args: ExecArgs) -> Result<ExitCode> {
 
 pub(crate) fn stop(ctx: &Ctx, args: StopArgs) -> Result<ExitCode> {
     let StopArgs { id, timeout } = args;
-    run_async(daemon_client::cmd_stop(&ctx.addr, &id, timeout))?;
+    if let Err(err) = run_async(daemon_client::cmd_stop(&ctx.addr, &id, timeout)) {
+        if crate::daemonless::owns(&id) {
+            crate::daemonless::lifecycle::stop(&id, timeout)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        return Err(err);
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -178,7 +203,14 @@ pub(crate) fn update(ctx: &Ctx, args: UpdateArgs) -> Result<ExitCode> {
 }
 
 pub(crate) fn rm(ctx: &Ctx, args: RmArgs) -> Result<ExitCode> {
-    run_async(daemon_client::cmd_rm(&ctx.addr, &args.id))?;
+    let RmArgs { id, force } = args;
+    if let Err(err) = run_async(daemon_client::cmd_rm(&ctx.addr, &id)) {
+        if crate::daemonless::owns(&id) {
+            crate::daemonless::lifecycle::remove(&id, force)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        return Err(err);
+    }
     Ok(ExitCode::SUCCESS)
 }
 

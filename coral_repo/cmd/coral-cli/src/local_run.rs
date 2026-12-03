@@ -2,7 +2,7 @@
 //! (`coral diff`), and local image commit (`coral commit`).
 
 use crate::catalog;
-use crate::port_proxy::ForkedPortProxies;
+use coral_monitor::ForkedPortProxies;
 use anyhow::{Context, Result};
 use coral_daemon::images::{self, OciImageConfig, merge_env_vars, resolve_entrypoint_and_cmd};
 use coral_oci::{
@@ -80,6 +80,39 @@ pub fn run_from_image_local(
     images_dir: &Path,
     args: LocalImageRunArgs,
 ) -> Result<ExitCode> {
+    let bundle_dir = state_root.join(".cli-bundles").join(&args.container_id);
+    fs::create_dir_all(&bundle_dir)
+        .with_context(|| format!("create temporary bundle dir '{}'", bundle_dir.display()))?;
+    let (_spec, is_bridge_net) = build_local_bundle(images_dir, &args, &bundle_dir)?;
+    let _proxies =
+        ForkedPortProxies::start(&args.ports, is_bridge_net, state_root, &args.container_id)?;
+    let run_res = mgr.run(
+        &args.container_id,
+        &bundle_dir,
+        &RunOptions {
+            keep_state: args.keep,
+            tty: args.tty,
+            interactive: args.interactive,
+        },
+    );
+    if !args.keep {
+        let _ = images::remove_dir_force(&bundle_dir);
+    }
+
+    let exit = run_res.with_context(|| format!("run container '{}'", args.container_id))?;
+    let code = u8::try_from(exit.exit_code.clamp(0, 255)).unwrap_or(1);
+    Ok(ExitCode::from(code))
+}
+
+/// Builds and writes the OCI `config.json` for a local image run.
+///
+/// Shared by the foreground runner and daemonless `coral run -d --local` (which hands the
+/// bundle to a per-container monitor instead of blocking).
+pub fn build_local_bundle(
+    images_dir: &Path,
+    args: &LocalImageRunArgs,
+    bundle_dir: &Path,
+) -> Result<(OciSpec, bool)> {
     let rootfs_path = if Path::new(&args.image).is_dir() {
         fs::canonicalize(&args.image)
             .with_context(|| format!("resolve rootfs directory '{}'", args.image))?
@@ -96,17 +129,16 @@ pub fn run_from_image_local(
         PathBuf::from(&img.rootfs_path)
     };
 
-    let bundle_dir = state_root.join(".cli-bundles").join(&args.container_id);
-    fs::create_dir_all(&bundle_dir)
-        .with_context(|| format!("create temporary bundle dir '{}'", bundle_dir.display()))?;
-
     let host_uid = unsafe { libc::geteuid() };
     let host_gid = unsafe { libc::getegid() };
     let mut spec = OciSpec::default_spec(host_uid != 0, host_uid, host_gid);
     if let Some(r) = spec.root.as_mut() {
         r.path = rootfs_path.to_string_lossy().into_owned();
     }
-    let hostname = args.hostname.unwrap_or_else(|| args.container_id.clone());
+    let hostname = args
+        .hostname
+        .clone()
+        .unwrap_or_else(|| args.container_id.clone());
     spec.hostname = Some(hostname.clone());
 
     if !args.no_overlay {
@@ -168,14 +200,14 @@ pub fn run_from_image_local(
             });
         }
         spec.mounts.extend(prepare_dns_and_hosts_mounts(
-            &bundle_dir,
+            bundle_dir,
             &hostname,
             &args.dns,
             &args.extra_hosts,
         )?);
     } else if args.network.eq_ignore_ascii_case("host") {
         spec.mounts.extend(prepare_dns_and_hosts_mounts(
-            &bundle_dir,
+            bundle_dir,
             &hostname,
             &args.dns,
             &args.extra_hosts,
@@ -214,11 +246,11 @@ pub fn run_from_image_local(
         spec.annotations.insert("coral.user".into(), u);
     }
 
-    let ep_override = args.entrypoint.map(|s| {
+    let ep_override = args.entrypoint.as_deref().map(|s| {
         if s.trim().is_empty() {
             vec![String::new()]
         } else {
-            vec![s]
+            vec![s.to_string()]
         }
     });
     let resolved_args = resolve_entrypoint_and_cmd(&img_cfg, ep_override.as_deref(), &args.cmd);
@@ -226,10 +258,10 @@ pub fn run_from_image_local(
     if let Some(proc_cfg) = spec.process.as_mut() {
         proc_cfg.terminal = args.tty;
         proc_cfg.args = resolved_args;
-        if let Some(wd) = args.workdir
+        if let Some(wd) = args.workdir.as_deref()
             && !wd.trim().is_empty()
         {
-            proc_cfg.cwd = wd;
+            proc_cfg.cwd = wd.to_string();
         } else if !img_cfg.working_dir.trim().is_empty() {
             proc_cfg.cwd = img_cfg.working_dir.clone();
         }
@@ -263,28 +295,9 @@ pub fn run_from_image_local(
         linux.resources = Some(res);
     }
 
-    let _proxies =
-        ForkedPortProxies::start(&args.ports, is_bridge_net, state_root, &args.container_id)?;
-
     spec.to_file(bundle_dir.join("config.json"))
-        .context("write temporary OCI config.json")?;
-
-    let run_res = mgr.run(
-        &args.container_id,
-        &bundle_dir,
-        &RunOptions {
-            keep_state: args.keep,
-            tty: args.tty,
-            interactive: args.interactive,
-        },
-    );
-    if !args.keep {
-        let _ = images::remove_dir_force(&bundle_dir);
-    }
-
-    let exit = run_res.with_context(|| format!("run container '{}'", args.container_id))?;
-    let code = u8::try_from(exit.exit_code.clamp(0, 255)).unwrap_or(1);
-    Ok(ExitCode::from(code))
+        .context("write OCI config.json")?;
+    Ok((spec, is_bridge_net))
 }
 
 pub fn resolve_local_container_overlay(state_root: &Path, id: &str) -> Result<(PathBuf, PathBuf)> {

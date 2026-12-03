@@ -348,6 +348,7 @@ dependencies = [
  "coral-api",
  "coral-cgroups",
  "coral-daemon",
+ "coral-monitor",
  "coral-net",
  "coral-oci",
  "coral-runtime",
@@ -375,6 +376,7 @@ dependencies = [
  "clap",
  "coral-api",
  "coral-cgroups",
+ "coral-monitor",
  "coral-net",
  "coral-oci",
  "coral-runtime",
@@ -419,6 +421,24 @@ dependencies = [
  "tokio-stream",
  "tonic",
  "tower 0.5.3",
+]
+
+[[package]]
+name = "coral-monitor"
+version = "2.10.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "coral-net",
+ "coral-oci",
+ "coral-runtime",
+ "libc",
+ "nix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

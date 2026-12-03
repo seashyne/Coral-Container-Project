@@ -1,9 +1,9 @@
 //! Supervisor spawn loop: streams container logs and enforces the restart policy.
 
 use super::health::spawn_health_monitor;
-use super::log_writer::LogRotationPolicy;
-use super::policy::RestartPolicy;
-use super::run::run_container_streaming_logs;
+use coral_monitor::LogRotationPolicy;
+use coral_monitor::RestartPolicy;
+use coral_monitor::run_container_streaming_logs;
 use crate::service::persist::save_persisted_store;
 use crate::service::DaemonStore;
 use chrono::Utc;

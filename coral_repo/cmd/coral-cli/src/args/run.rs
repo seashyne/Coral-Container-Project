@@ -127,6 +127,10 @@ pub struct RunArgs {
     #[arg(long)]
     pub hostname: Option<String>,
 
+    /// Run in the background under a per-container monitor process (no coral-daemon)
+    #[arg(long)]
+    pub local: bool,
+
     /// Restart policy (`no`, `always`, `unless-stopped`, `on-failure[:MAX]`; --daemon mode)
     #[arg(long, default_value = "no")]
     pub restart: String,

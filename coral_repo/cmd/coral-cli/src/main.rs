@@ -2,12 +2,14 @@
 
 mod args;
 mod catalog;
+mod compat;
 mod cp;
 mod daemon_client;
+mod daemonless;
 mod dispatch;
+mod generate;
 mod local_run;
 mod nextgen;
-mod port_proxy;
 mod progress_bar;
 mod qr;
 mod run_resolve;
@@ -26,7 +28,17 @@ fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .init();
 
-    let cli = Cli::parse();
+    let argv: Vec<String> = std::env::args().collect();
+    let cli = match argv.first().and_then(|program| compat::invoked_as_container_cli(program)) {
+        Some(shim) => match compat::translate(shim, &argv[1..]) {
+            Ok(translated) => Cli::parse_from(translated),
+            Err(err) => {
+                eprintln!("{err:#}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => Cli::parse(),
+    };
     match dispatch::dispatch(cli) {
         Ok(code) => code,
         Err(err) => {

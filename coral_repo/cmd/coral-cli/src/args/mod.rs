@@ -2,6 +2,7 @@
 
 mod compose;
 mod container;
+mod generate;
 mod images;
 mod machine;
 mod misc;
@@ -17,6 +18,7 @@ mod volume;
 mod wasm;
 
 pub use compose::{ComposeAction, ComposeArgs};
+pub use generate::{GenerateAction, GenerateArgs};
 pub use container::{
     CommitArgs, CpArgs, DiffArgs, ExecArgs, InspectArgs, LogsArgs, PauseArgs, RenameArgs, RmArgs,
     StatsArgs, StopArgs, TopArgs, UnpauseArgs, UpdateArgs, WaitArgs,
@@ -40,8 +42,20 @@ pub use vm::{VmAction, VmArgs, VmDiskAction};
 pub use volume::{VolumeAction, VolumeArgs};
 pub use wasm::{WasmAction, WasmArgs};
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
+
+/// Arguments for the hidden `coral __monitor` entry point.
+#[derive(Debug, Args)]
+pub struct MonitorArgs {
+    /// Container ID owned by the daemonless state root
+    #[arg(long)]
+    pub id: String,
+
+    /// Daemonless state root (`<root>/<id>/{monitor.json,bundle,logs}`)
+    #[arg(long)]
+    pub root: PathBuf,
+}
 
 #[derive(Debug, Parser)]
 #[command(
@@ -236,6 +250,13 @@ pub enum Commands {
 
     /// Pair and open the built-in Coral Mobile Companion PWA (`coral web qr`)
     Web(WebArgs),
+
+    /// Render deployment artifacts for a container (`coral generate systemd`)
+    Generate(GenerateArgs),
+
+    /// (internal) Run the daemonless container monitor loop
+    #[command(hide = true, name = "__monitor")]
+    Monitor(MonitorArgs),
 
     /// Query Kubernetes CRI v1 RuntimeService Status (`RuntimeReady`, `NetworkReady`, verbose info)
     CriStatus(CriStatusArgs),

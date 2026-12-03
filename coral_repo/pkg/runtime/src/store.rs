@@ -56,6 +56,30 @@ pub fn default_state_root() -> PathBuf {
     PathBuf::from(format!("/tmp/coral-{euid}"))
 }
 
+/// Resolves the durable (non-tmpfs) state root used by daemonless containers.
+///
+/// Daemonless containers must survive a reboot, so this deliberately avoids `/run` and
+/// `$XDG_RUNTIME_DIR`:
+/// - Root (`euid == 0`): `/var/lib/coral`
+/// - Rootless: `$XDG_STATE_HOME/coral` or `$HOME/.local/state/coral`
+pub fn default_persistent_state_root() -> PathBuf {
+    let euid = unsafe { libc::geteuid() };
+    if euid == 0 {
+        return PathBuf::from("/var/lib/coral");
+    }
+    if let Ok(xdg) = std::env::var("XDG_STATE_HOME")
+        && !xdg.trim().is_empty()
+    {
+        return PathBuf::from(xdg).join("coral");
+    }
+    if let Ok(home) = std::env::var("HOME")
+        && !home.trim().is_empty()
+    {
+        return PathBuf::from(home).join(".local/state/coral");
+    }
+    PathBuf::from(format!("/tmp/coral-state-{euid}"))
+}
+
 /// Manages on-disk OCI container state directories (`<root>/<id>/state.json`).
 #[derive(Debug, Clone)]
 pub struct StateStore {

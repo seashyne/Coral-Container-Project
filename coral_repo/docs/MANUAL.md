@@ -486,3 +486,36 @@ coral security audit --json
 # เปิด gRPC Bearer Token เมื่อ bind ข้ามเครือข่าย
 CORAL_AUTH_TOKEN="my-long-random-secret" coral-daemon --listen 0.0.0.0:50051
 ```
+
+---
+
+## 8. โหมด Daemonless (`coral run -d --local`) — สไตล์ Podman
+
+Coral รองรับการรันคอนเทนเนอร์แบบไม่มี daemon: แต่ละคอนเทนเนอร์มี **monitor process** ของตัวเอง
+(แบบ conmon) ดูแล log, restart policy และ healthcheck โดย state ทั้งหมดเก็บในดิสก์จริง
+(`$XDG_STATE_HOME/coral/containers` หรือ `~/.local/state/coral/containers`) จึงอยู่รอดข้าม reboot
+
+```bash
+# รันแบบ daemonless: คืน prompt ทันที (ไม่ต้องมี coral-daemon)
+coral run -d --local --name web -p 8080:80 nginx:latest
+
+# ดู/จัดการจาก state บนดิสก์ (ทำงานได้แม้ daemon ไม่ได้รัน)
+coral ps                       # แสดงคอลัมน์ SOURCE=local
+coral logs -f web              # stream ต่อเนื่อง + รองรับ log rotation
+coral exec web -- /bin/sh      # setns เข้า namespace จริง
+coral stop web                 # SIGTERM ผ่าน monitor แล้ว escalate เป็น SIGKILL
+coral rm -f web                # ลบ container และ state directory
+
+# นโยบาย restart + healthcheck ทำงานในโหมด daemonless ด้วย
+coral run -d --local --name api --restart always   --health-cmd "wget -qO- http://127.0.0.1:3000/health" --health-interval 5 alpine:3.20
+
+# สร้าง systemd user unit สำหรับ daemonless container (ไม่ต้องมี daemon)
+coral generate systemd web --local --output ~/.config/systemd/user/coral-web.service
+systemctl --user daemon-reload && systemctl --user enable --now coral-web.service
+```
+
+**หมายเหตุ**
+- `-d` เดี่ยว ๆ ยังใช้ `coral-daemon` เหมือนเดิม; ใช้ `--local` เมื่อต้องการโหมด daemonless
+- ต้องมี image ในเครื่องก่อน (`coral pull <image>`)
+- Bridge/custom network และ embedded DNS ยังต้องใช้ daemon (จะย้ายมาเป็น per-network broker ในรอบถัดไป)
+- ตัวแปร `CORAL_STATE_ROOT` ใช้เปลี่ยน root ของ daemonless state (มีประโยชน์ใน CI/ทดสอบ)

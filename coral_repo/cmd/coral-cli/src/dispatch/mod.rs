@@ -3,6 +3,7 @@
 
 mod compose;
 mod containers;
+mod generate;
 mod images;
 mod machine;
 mod network;
@@ -13,6 +14,7 @@ mod system;
 mod volume;
 
 use crate::args::{Cli, Commands};
+use crate::daemonless;
 use crate::daemon_client::resolve_images_dir;
 use anyhow::Result;
 use coral_cgroups::CgroupManager;
@@ -91,6 +93,11 @@ pub(crate) fn dispatch(cli: Cli) -> Result<ExitCode> {
         Commands::Scan(args) => nextgen::scan(&ctx, args),
         Commands::Security(args) => nextgen::security(&ctx, args),
         Commands::Web(args) => nextgen::web(&ctx, args),
+        Commands::Generate(args) => generate::generate(&ctx, args),
+        Commands::Monitor(args) => {
+            daemonless::run_monitor_process(&args.id, &args.root)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::System(args) => system::system(&ctx, args),
         Commands::Pods(args) => system::pods(&ctx, args),
         Commands::Version => system::version(&ctx),

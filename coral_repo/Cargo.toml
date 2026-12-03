@@ -6,6 +6,7 @@ members = [
     "pkg/cgroups",
     "pkg/networking",
     "pkg/runtime",
+    "pkg/monitor",
     "pkg/wasm",
     "pkg/vmm",
     "cmd/coral-daemon",
@@ -25,6 +26,7 @@ coral-oci = { path = "pkg/oci" }
 coral-cgroups = { path = "pkg/cgroups" }
 coral-net = { path = "pkg/networking" }
 coral-runtime = { path = "pkg/runtime" }
+coral-monitor = { path = "pkg/monitor" }
 coral-wasm = { path = "pkg/wasm" }
 coral-vmm = { path = "pkg/vmm" }
 coral-daemon = { path = "cmd/coral-daemon" }

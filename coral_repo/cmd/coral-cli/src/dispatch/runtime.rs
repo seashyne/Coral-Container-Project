@@ -4,6 +4,7 @@
 use super::{Ctx, run_async};
 use crate::args::RunArgs;
 use crate::daemon_client::{self, DaemonRunOptions};
+use crate::daemonless::{self, run::DetachedOptions};
 use crate::local_run::{LocalImageRunArgs, auto_container_id, run_from_image_local};
 use crate::nextgen;
 use crate::run_resolve::{ResolvedRunTarget, resolve_run_target};
@@ -85,6 +86,7 @@ pub(crate) fn run(ctx: &Ctx, args: RunArgs) -> Result<ExitCode> {
         health_retries,
         daemon,
         detach,
+        local,
         keep,
         rm,
         target,
@@ -152,6 +154,50 @@ pub(crate) fn run(ctx: &Ctx, args: RunArgs) -> Result<ExitCode> {
             }
 
             let container_id = explicit_id.unwrap_or_else(|| auto_container_id(&image_ref));
+
+            if local && detach {
+                ensure_local_image_pulled(&ctx.images_dir, &image_ref, pull)?;
+                let local_args = LocalImageRunArgs {
+                    image: image_ref.clone(),
+                    container_id: container_id.clone(),
+                    cmd: cmd.clone(),
+                    envs: envs.clone(),
+                    volumes: volumes.clone(),
+                    ports: ports.clone(),
+                    network: network.clone(),
+                    dns: dns.clone(),
+                    extra_hosts: extra_hosts.clone(),
+                    devices: devices.clone(),
+                    gpus: gpus.clone(),
+                    no_overlay,
+                    privileged,
+                    cap_drop: cap_drop.clone(),
+                    cap_add: cap_add.clone(),
+                    security_opt: security_opt.clone(),
+                    read_only,
+                    tty: false,
+                    interactive: false,
+                    memory_mb,
+                    cpu_percent,
+                    pids_limit,
+                    workdir: workdir.clone(),
+                    user: user.clone(),
+                    entrypoint: entrypoint.clone(),
+                    hostname: hostname.clone(),
+                    keep: true,
+                };
+                return daemonless::run::run_detached(
+                    &ctx.images_dir,
+                    local_args,
+                    DetachedOptions {
+                        restart,
+                        health_cmd,
+                        health_interval_secs: health_interval,
+                        health_retries: health_retries as u64,
+                        auto_remove: rm,
+                    },
+                );
+            }
 
             if daemon || detach {
                 return run_async(daemon_client::cmd_run_via_daemon(

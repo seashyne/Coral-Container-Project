@@ -17,6 +17,7 @@ clap_complete.workspace = true
 coral-api.workspace = true
 coral-cgroups.workspace = true
 coral-daemon.workspace = true
+coral-monitor.workspace = true
 coral-net.workspace = true
 coral-oci.workspace = true
 coral-runtime.workspace = true

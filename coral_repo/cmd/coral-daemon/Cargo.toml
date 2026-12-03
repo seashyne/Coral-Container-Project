@@ -28,6 +28,7 @@ coral-cgroups.workspace = true
 coral-net.workspace = true
 coral-oci.workspace = true
 coral-runtime.workspace = true
+coral-monitor.workspace = true
 coral-vmm.workspace = true
 coral-wasm.workspace = true
 flate2.workspace = true

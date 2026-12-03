@@ -151,3 +151,14 @@
 | **13.2 Pure-Rust Terminal QR Code Pairing (`coral web qr`)** | `coral-cli` (`qr.rs`, `args/misc.rs`, `dispatch/nextgen.rs`) | สร้าง QR Code มาตรฐาน ISO/IEC 18004 (Byte Mode, ECC Level L, Versions 1–6) ด้วย Rust ล้วนไร้ dependency แสดงผลด้วย Unicode half-blocks พร้อม Auto-detect LAN IP และแนบ `#token=` ใน URL fragment (ไม่ส่งผ่าน HTTP log และลบออกจาก address bar ทันทีเมื่อเปิด) | Done |
 | **13.3 Container Crash Webhook Alerts (`--alert-webhook`)** | `coral-daemon` (`service/web_ui/alerts.rs`, `service/supervisor/spawn.rs`, `main.rs`) | ส่ง HTTP POST JSON แจ้งเตือนอัตโนมัติทันทีเมื่อคอนเทนเนอร์ล่ม (`exit_code != 0` โดยไม่ได้สั่งหยุดเอง) รองรับรูปแบบ Discord (`content`), Slack (`text`), ntfy และ Custom Webhook | Done |
 | **13.4 Open-Core Business Model Canvas (`BUSINESS_MODEL.md`)** | `coral_repo/docs/BUSINESS_MODEL.md` | เอกสาร BMC 9 ช่องฉบับสมบูรณ์, ตารางแพ็กเกจราคา Community/Pro/Team/Enterprise และแผนขยายสู่ Cloud Relay Tunnel & Native Mobile App | Done |
+
+---
+
+## Phase 14 — Daemonless Mode (Podman parity, `v2.11.0`)
+
+| ฟีเจอร์ | Crates / Modules | รายละเอียด | สถานะ |
+| :--- | :--- | :--- | :--- |
+| **14.1 Shared supervision engine (`pkg/monitor`)** | `pkg/monitor` (`policy.rs`, `log_writer.rs`, `run.rs`, `ports.rs`) | แยก engine การดูแลคอนเทนเนอร์ (restart policy, log rotation, port forwarding) ออกจาก `coral-daemon` เป็น crate กลางที่ทั้ง daemon และ monitor ใช้ร่วมกัน | Done |
+| **14.2 Per-container monitor + durable state** | `pkg/monitor` (`spawn.rs`, `health.rs`, `state.rs`), `pkg/runtime` (`store.rs`) | Monitor process ต่อคอนเทนเนอร์ (double-fork + `setsid`) ดูแล log, restart backoff, healthcheck, stop escalation และเขียน `monitor.json` แบบ atomic ภายใต้ `~/.local/state/coral/containers/<id>/` พร้อม reconcile PID ที่ตายแล้ว | Done |
+| **14.3 `coral run -d --local` + local CLI paths** | `coral-cli` (`daemonless/{run,ps,logs,lifecycle}.rs`, `local_run.rs`) | รัน daemonless แบบ opt-in, `ps` รวม local+daemon พร้อมคอลัมน์ `SOURCE`, `logs -f/--tail`, `stop`, `rm -f`, `exec` และ `inspect` อ่าน state บนดิสก์ได้แม้ไม่มี daemon | Done |
+| **14.4 `coral generate systemd --local`** | `coral-cli` (`generate.rs`, `args/generate.rs`) | สร้าง systemd user unit ที่รัน `coral run -d --local` (ไม่มี `ExecStopPost rm`) เพื่อ autostart โดยไม่ต้องมี daemon | Done |

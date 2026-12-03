@@ -59,7 +59,6 @@ pub struct RotatingLogWriter {
 }
 
 impl RotatingLogWriter {
-    #[cfg(test)]
     pub fn open(path: PathBuf, policy: LogRotationPolicy) -> std::io::Result<Self> {
         Self::open_with_driver(path, policy, LogDriver::Raw, "coral")
     }
@@ -163,13 +162,12 @@ impl RotatingLogWriter {
         Ok(())
     }
 
-    #[cfg(test)]
-    pub(crate) fn rotations(&self) -> u64 {
+    pub fn rotations(&self) -> u64 {
         self.rotations
     }
 }
 
-pub(crate) fn rotated_log_path(base: &Path, index: usize) -> PathBuf {
+pub fn rotated_log_path(base: &Path, index: usize) -> PathBuf {
     PathBuf::from(format!("{}.{}", base.display(), index))
 }
 

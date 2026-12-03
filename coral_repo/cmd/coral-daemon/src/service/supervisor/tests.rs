@@ -1,5 +1,5 @@
-use super::log_writer::{LogDriver, LogRotationPolicy, RotatingLogWriter, rotated_log_path};
-use super::policy::RestartPolicy;
+use coral_monitor::log_writer::{LogDriver, LogRotationPolicy, RotatingLogWriter, rotated_log_path};
+use coral_monitor::RestartPolicy;
 
 #[test]
 fn evaluates_restart_policies_correctly() {

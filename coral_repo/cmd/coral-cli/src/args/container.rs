@@ -119,6 +119,10 @@ pub struct StopArgs {
 pub struct RmArgs {
     /// Container ID
     pub id: String,
+
+    /// Force removal of a running daemonless container
+    #[arg(short = 'f', long)]
+    pub force: bool,
 }
 
 /// Arguments for `coral stats`.
