@@ -334,6 +334,30 @@ coral build -t demo:v2.4 .
 
 > ดูรายละเอียดเชิงลึกของแต่ละฟีเจอร์ (พฤติกรรม, ข้อจำกัด, ตัวเลือกทั้งหมด) ได้ที่ [หัวข้อ 7](#7-ฟีเจอร์เชิงแพลตฟอร์มระหว่างระบบ--รายละเอียดเชิงลึก-v240)
 
+### 5.7 Credential Helper ของ Docker/Podman (ECR / GCR / ACR)
+
+Coral เรียก `docker-credential-*` ตัวเดียวกับที่ Docker/Podman ใช้ จึงไม่ต้อง `coral login` ซ้ำบนเครื่องที่ตั้งค่า registry ไว้แล้ว และรองรับ token ที่หมดอายุ (ECR 12 ชั่วโมง) เพราะ helper จะสร้างใหม่ทุกครั้งที่ pull/push
+
+```bash
+# ECR: ติดตั้ง aws-cli + docker-credential-ecr-login แล้ว pull ได้ทันที
+aws ecr get-login-password --region ap-southeast-1   # ไม่ต้องสั่งเอง ถ้ามี helper
+coral pull 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/app:v1
+
+# GCR / Artifact Registry: ใช้ config ที่ gcloud เขียนไว้แล้ว
+gcloud auth configure-docker gcr.io,asia-southeast1-docker.pkg.dev
+coral push asia-southeast1-docker.pkg.dev/my-proj/repo/app:v1
+```
+
+ลำดับการค้นหา credential (เหมือน Docker):
+
+1. `credHelpers` ใน `$DOCKER_CONFIG/config.json` หรือ `~/.docker/config.json`
+2. `credsStore` (Docker Desktop, `pass`, `secretservice`)
+3. `~/.config/coral/auth.json` (จาก `coral login`)
+4. `auths` ใน Docker config
+5. `$REGISTRY_AUTH_FILE` หรือ `$XDG_RUNTIME_DIR/containers/auth.json` ของ Podman
+
+Helper ถูกเรียกผ่าน `docker-credential-<name> get` โดยส่งชื่อ registry ทาง stdin และมี timeout 30 วินาที; ถ้าไม่พบไบนารีหรือ helper ตอบว่าง Coral จะ fallback ไปขั้นถัดไปโดยไม่ทำให้ pull ล้มเหลว และถ้า registry นั้นมี helper อยู่ `coral login` จะพิมพ์เตือนว่า helper จะถูกใช้แทน token ที่เพิ่งบันทึก
+
 ---
 
 ## 6. การใช้งาน Coral Desktop (`v2.4.0` GUI)

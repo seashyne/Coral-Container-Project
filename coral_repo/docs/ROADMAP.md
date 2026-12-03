@@ -162,3 +162,12 @@
 | **14.2 Per-container monitor + durable state** | `pkg/monitor` (`spawn.rs`, `health.rs`, `state.rs`), `pkg/runtime` (`store.rs`) | Monitor process ต่อคอนเทนเนอร์ (double-fork + `setsid`) ดูแล log, restart backoff, healthcheck, stop escalation และเขียน `monitor.json` แบบ atomic ภายใต้ `~/.local/state/coral/containers/<id>/` พร้อม reconcile PID ที่ตายแล้ว | Done |
 | **14.3 `coral run -d --local` + local CLI paths** | `coral-cli` (`daemonless/{run,ps,logs,lifecycle}.rs`, `local_run.rs`) | รัน daemonless แบบ opt-in, `ps` รวม local+daemon พร้อมคอลัมน์ `SOURCE`, `logs -f/--tail`, `stop`, `rm -f`, `exec` และ `inspect` อ่าน state บนดิสก์ได้แม้ไม่มี daemon | Done |
 | **14.4 `coral generate systemd --local`** | `coral-cli` (`generate.rs`, `args/generate.rs`) | สร้าง systemd user unit ที่รัน `coral run -d --local` (ไม่มี `ExecStopPost rm`) เพื่อ autostart โดยไม่ต้องมี daemon | Done |
+
+---
+
+## Phase 15 — Distribution & Registry Edge Cases (`v2.11.0`)
+
+| ฟีเจอร์ | Crates / Modules | รายละเอียด | สถานะ |
+| :--- | :--- | :--- | :--- |
+| **15.1 Docker/Podman Credential Helpers (ECR / GCR / ACR)** | `coral-daemon` (`images/credentials.rs`), `coral-cli` (`dispatch/images.rs`) | เรียก `docker-credential-*` ตัวเดียวกับ Docker/Podman ผ่านลำดับ `credHelpers` → `credsStore` → `auth.json` ของ Coral → `auths` ของ Docker → `auth.json` ของ Podman รองรับ token หมุนเวียน (ECR 12 ชม.), `Username = "<token>"` (identity token), timeout 30 วินาที และ fallback เมื่อ helper ไม่มีในเครื่อง | Done |
+| **15.2 Coral Desktop Code Signing & Notarization** | `.github/workflows/{desktop,release}.yml`, `docs/RELEASE_SIGNING.md` | macOS: import `Developer ID Application` + notarize/staple ผ่าน `tauri-action` พร้อมตรวจ `codesign`/`spctl`/`stapler`; Windows: `signtool` Authenticode บน `.msi`/`.exe` พร้อม `verify /pa` ทั้งหมด gated ด้วย secret (ไม่มี secret = build unsigned + notice) | Done |

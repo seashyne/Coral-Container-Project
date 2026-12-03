@@ -115,8 +115,10 @@ pub fn logout_registry_at(auth_path: &Path, registry: &str) -> Result<bool> {
     Ok(existed)
 }
 
+/// Resolves registry credentials: Docker/Podman credential helpers first, then Coral's own
+/// `auth.json`, then the `auths` blocks of the Docker and Podman configs.
 pub fn load_registry_auth(registry: &str) -> Option<(String, String)> {
-    load_registry_auth_at(&default_auth_file(), registry)
+    super::credentials::resolve(registry)
 }
 
 pub fn load_registry_auth_at(auth_path: &Path, registry: &str) -> Option<(String, String)> {

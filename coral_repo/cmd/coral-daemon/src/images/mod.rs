@@ -4,6 +4,7 @@
 pub mod archive;
 pub mod auth;
 pub mod config;
+pub mod credentials;
 pub mod extract;
 pub mod progress;
 pub mod push;
@@ -16,6 +17,7 @@ pub use auth::{list_logged_in_registries, load_registry_auth, login_registry, lo
 pub use config::{
     OciImageConfig, merge_env_vars, resolve_container_user, resolve_entrypoint_and_cmd,
 };
+pub use credentials::helper_for as registry_credential_helper;
 pub use extract::extract_layer;
 pub use progress::{PullPhase, PullProgress, PullProgressReporter, render_line};
 pub use push::{PushResult, push_image};

@@ -129,6 +129,28 @@ jobs:
       - name: Install frontend deps
         working-directory: desktop
         run: npm ci
+      - name: Configure macOS code signing
+        if: matrix.target == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -z "$APPLE_CERTIFICATE" ]]; then
+            echo "::notice title=Unsigned build::APPLE_CERTIFICATE is not set — the .dmg will be unsigned and not notarized."
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE=$APPLE_CERTIFICATE"
+            echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            echo "APPLE_ID=$APPLE_ID"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+          } >> "$GITHUB_ENV"
       - name: Build Coral Desktop bundle
         uses: tauri-apps/tauri-action@v1
         env:
@@ -136,6 +158,45 @@ jobs:
         with:
           projectPath: desktop
           args: --verbose
+      - name: Sign Windows installers (Authenticode)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            Write-Host "::notice title=Unsigned build::WINDOWS_CERTIFICATE is not set - the MSI/NSIS installers will be unsigned."
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP "coral-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $secure = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure
+          Remove-Item $pfx
+
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found in the Windows SDK" }
+
+          $files = Get-ChildItem -Path "desktop/src-tauri/target/release/bundle" -Recurse -Include *.msi,*.exe
+          foreach ($file in $files) {
+            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /sha1 $cert.Thumbprint $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool sign failed for $($file.Name)" }
+            & $signtool.FullName verify /pa $file.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for $($file.Name)" }
+          }
+      - name: Verify macOS signature and notarization
+        if: matrix.target == 'macos'
+        run: |
+          if [[ -z "$APPLE_SIGNING_IDENTITY" || -z "$APPLE_ID" ]]; then
+            echo "::notice title=Verification skipped::Build is unsigned or was not notarized."
+            exit 0
+          fi
+          APP="desktop/src-tauri/target/release/bundle/macos/Coral Desktop.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          spctl -a -vvv -t exec "$APP"
+          xcrun stapler validate "$APP"
       - name: Collect flat Linux installers
         if: matrix.target == 'linux'
         run: |

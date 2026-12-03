@@ -1,9 +1,10 @@
 //! Registry push authorization (Bearer token challenge / basic auth).
 
 use super::model::RegistryAuthHeader;
+use crate::images::credentials::TOKEN_USERNAME;
 use crate::images::reference::parse_bearer_challenge;
 use anyhow::{Context, Result, anyhow, bail};
-use reqwest::header::WWW_AUTHENTICATE;
+use reqwest::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use std::collections::HashMap;
 
 pub(super) async fn send_with_auth<F>(
@@ -65,7 +66,12 @@ pub(crate) async fn fetch_bearer_token_with_creds(
     }
     let mut req = client.get(realm).query(&query);
     if let Some((u, p)) = creds {
-        req = req.basic_auth(u, Some(p));
+        // Helpers return `Username = "<token>"` when `Secret` is a registry identity token.
+        req = if u == TOKEN_USERNAME {
+            req.header(AUTHORIZATION, format!("Bearer {p}"))
+        } else {
+            req.basic_auth(u, Some(p))
+        };
     }
     let resp = req
         .send()

@@ -147,6 +147,11 @@ pub(crate) fn login(ctx: &Ctx, args: LoginArgs) -> Result<ExitCode> {
     run_async(daemon_client::cmd_login(
         &ctx.addr, &registry, &username, &pass,
     ))?;
+    if let Some(helper) = coral_daemon::images::registry_credential_helper(&registry) {
+        eprintln!(
+            "note: '{registry}' uses credential helper '{helper}', which takes precedence over this stored token"
+        );
+    }
     Ok(ExitCode::SUCCESS)
 }
 
