@@ -273,6 +273,8 @@ fn local_args_for(
         envs: svc.envs.clone(),
         volumes: svc.volumes.clone(),
         ports: svc.ports.clone(),
+        // Compose has no `-P`; services publish only the ports listed in the file.
+        publish_all: false,
         network: network.clone(),
         network_aliases: service_aliases(svc),
         dns: svc.dns.clone(),

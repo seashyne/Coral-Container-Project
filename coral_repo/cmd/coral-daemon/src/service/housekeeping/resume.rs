@@ -61,14 +61,30 @@ impl CoralDaemonService {
             for (cid, bundle_dir, log_path, ports_spec, is_bridge) in candidates {
                 if let Some(raw_ports) = ports_spec {
                     match spawn_port_forwarders(&cid, &raw_ports, is_bridge, &runtime_root).await {
-                        Ok(handles) if !handles.is_empty() => {
-                            svc.store
-                                .write()
-                                .await
-                                .port_forwarders
-                                .insert(cid.clone(), handles);
+                        Ok(forwarders) => {
+                            if !forwarders.handles.is_empty() {
+                                svc.store
+                                    .write()
+                                    .await
+                                    .port_forwarders
+                                    .insert(cid.clone(), forwarders.handles);
+                            }
+                            if forwarders.had_ephemeral {
+                                let specs = forwarders
+                                    .resolved
+                                    .iter()
+                                    .map(coral_net::PortMapping::to_spec)
+                                    .collect::<Vec<_>>()
+                                    .join(",");
+                                let mut store = svc.store.write().await;
+                                if let Some(ctr) = store.containers.get_mut(&cid) {
+                                    ctr.config
+                                        .annotations
+                                        .insert("coral.ports".into(), specs);
+                                }
+                                svc.persist_state(&store);
+                            }
                         }
-                        Ok(_) => {}
                         Err(e) => {
                             warn!(container_id = %cid, err = %e, "boot auto-resume port forwarder skipped");
                         }

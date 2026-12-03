@@ -39,9 +39,14 @@ pub struct RunArgs {
     #[arg(short = 'v', long = "volume")]
     pub volumes: Vec<String>,
 
-    /// Publish a container TCP or UDP port (`HOST:CTR[/tcp|/udp]` or `IP:HOST:CTR[/udp]`), repeatable
+    /// Publish a container TCP or UDP port (`HOST:CTR[/tcp|/udp]` or `IP:HOST:CTR[/udp]`), repeatable.
+    /// Use `0` as the host port to let the kernel pick a free one.
     #[arg(short = 'p', long = "publish")]
     pub ports: Vec<String>,
+
+    /// Publish every port the image `EXPOSE`s on an ephemeral host port (like `docker run -P`)
+    #[arg(short = 'P', long = "publish-all")]
+    pub publish_all: bool,
 
     /// Network mode: `host` (default), `bridge` (isolated per-container NetNS + TCP/UDP proxy), or `none`
     #[arg(long, default_value = "host")]

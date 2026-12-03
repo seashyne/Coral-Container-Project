@@ -133,6 +133,10 @@ fn print_port_specs(specs: &[String]) {
                         "{}/{} -> {}:{}",
                         pm.container_port, pm.protocol, pm.bind_ip, pm.host_port
                     );
+                    // Wildcard publishes also listen on the IPv6 companion socket.
+                    if pm.bind_ip == "0.0.0.0" {
+                        println!("{}/{} -> [::]:{}", pm.container_port, pm.protocol, pm.host_port);
+                    }
                     printed += 1;
                 }
             }

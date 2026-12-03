@@ -6,8 +6,8 @@ use crate::daemon_client::{
 use anyhow::{Context, Result};
 use coral_api::runtime_service_client::RuntimeServiceClient;
 use coral_api::{
-    ContainerFilter, ContainerStatusRequest, ExecSyncRequest, ListContainersRequest,
-    RemoveContainerRequest, StopContainerRequest,
+    ContainerStatusRequest, ExecSyncRequest, ListContainersRequest, RemoveContainerRequest,
+    StopContainerRequest,
 };
 use std::io::Write;
 use std::process::ExitCode;
@@ -134,13 +134,9 @@ pub async fn cmd_ports_via_daemon(addr: &str, id: &str) -> Result<Option<Vec<Str
         return Ok(None);
     };
     let mut rt = RuntimeServiceClient::new(ch);
+    // The daemon's id filter is an exact id match, so a container *name* must be resolved here.
     let rows = rt
-        .list_containers(ListContainersRequest {
-            filter: Some(ContainerFilter {
-                id: id.to_string(),
-                ..Default::default()
-            }),
-        })
+        .list_containers(ListContainersRequest { filter: None })
         .await
         .context("list_containers")?
         .into_inner()

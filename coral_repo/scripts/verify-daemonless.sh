@@ -10,7 +10,7 @@ export CORAL_NETWORKS_FILE="$ROOT/networks.json"
 export CORAL_ADDR="${CORAL_ADDR:-http://127.0.0.1:1}"
 IMAGE="${CORAL_TEST_IMAGE:-alpine:3.20}"
 cleanup() {
-    for id in t1 t2 t3 n1 n2 demo-db demo-web demo-web-2 pf pf2; do
+    for id in t1 t2 t3 n1 n2 demo-db demo-web demo-web-2 pf pf2 pf0; do
         coral rm -f "$id" >/dev/null 2>&1 || true
     done
     rm -rf "$ROOT"
@@ -166,5 +166,38 @@ for port in 7777 7778 7779; do
         exit 1
     }
 done
+
+# `-p 0:6379` asks the kernel for a free host port; it must be reported, persisted and bound
+# on both stacks (the IPv6 companion listener shares the same port).
+coral run -d --local --name pf0 --network bridge -p 0:6379 "$IMAGE" sh -c 'sleep 120' >/dev/null
+eph=$(coral port pf0 | sed -n 's/.*-> 0\.0\.0\.0:\([0-9][0-9]*\)$/\1/p' | head -1)
+case "$eph" in
+    '' | *[!0-9]*)
+        echo "    ephemeral host port was not resolved: '$eph'" >&2
+        exit 1
+        ;;
+esac
+[ "$eph" -gt 1024 ] || {
+    echo "    expected an ephemeral port, got $eph" >&2
+    exit 1
+}
+expect "0.0.0.0:$eph->6379/tcp" coral ps
+expect "\[::\]:$eph" coral port pf0
+# The resolved port is written back into the record, so restarts reuse it.
+python3 - "$CORAL_STATE_ROOT/pf0/monitor.json" "$eph" <<'PY'
+import json, sys
+ports = json.load(open(sys.argv[1]))["ports"]
+assert any(str(sys.argv[2]) in p for p in ports), ports
+PY
+python3 -c "import socket,sys; socket.socket(socket.AF_INET,socket.SOCK_STREAM).bind(('0.0.0.0',int(sys.argv[1])))" "$eph" 2>/dev/null && {
+    echo "    ephemeral port $eph is not held by the forwarder" >&2
+    exit 1
+}
+coral rm -f pf0 >/dev/null
+sleep 1
+python3 -c "import socket,sys; socket.socket(socket.AF_INET,socket.SOCK_STREAM).bind(('0.0.0.0',int(sys.argv[1])))" "$eph" 2>/dev/null || {
+    echo "    ephemeral port $eph leaked after rm -f" >&2
+    exit 1
+}
 
 echo "All daemonless verifications PASSED"

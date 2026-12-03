@@ -33,7 +33,7 @@ fn parses_port_mappings() {
     );
     assert!(PortMapping::parse("80:80/sctp").is_err());
     assert!(PortMapping::parse("bad").is_err());
-    assert!(PortMapping::parse("0:80").is_err());
+    // `0:80` is valid now (ephemeral host port); see `accepts_ephemeral_host_ports`.
 }
 
 #[test]
@@ -65,6 +65,61 @@ fn rejects_mismatched_or_inverted_port_ranges() {
     assert!(PortMapping::parse_many("8010-8000:8010-8000").is_err());
     // `parse` refuses ranges so single-mapping callers stay honest.
     assert!(PortMapping::parse("8000-8001:8000-8001").is_err());
+}
+
+#[test]
+fn accepts_ephemeral_host_ports() {
+    let pm = PortMapping::parse("0:80").unwrap();
+    assert_eq!(pm.host_port, 0);
+    assert_eq!(pm.container_port, 80);
+    assert!(pm.is_ephemeral());
+
+    // A zero *container* port is never valid, and neither is a range starting at zero.
+    assert!(PortMapping::parse("8080:0").is_err());
+    assert!(PortMapping::parse("0:0").is_err());
+    assert!(PortMapping::parse("0-10:80-90").is_err());
+}
+
+#[test]
+fn serializes_resolved_mappings_back_to_specs() {
+    let pm = PortMapping {
+        bind_ip: "0.0.0.0".into(),
+        host_port: 49153,
+        container_port: 80,
+        protocol: PortProtocol::Tcp,
+    };
+    assert_eq!(pm.to_spec(), "49153:80");
+    assert_eq!(PortMapping::parse(&pm.to_spec()).unwrap(), pm);
+
+    let bound = PortMapping {
+        bind_ip: "127.0.0.1".into(),
+        ..pm.clone()
+    };
+    assert_eq!(bound.to_spec(), "127.0.0.1:49153:80");
+    assert_eq!(PortMapping::parse(&bound.to_spec()).unwrap(), bound);
+
+    let udp = PortMapping {
+        protocol: PortProtocol::Udp,
+        ..pm
+    };
+    assert_eq!(udp.to_spec(), "49153:80/udp");
+    assert_eq!(PortMapping::parse(&udp.to_spec()).unwrap(), udp);
+}
+
+#[test]
+fn ipv6_companion_shares_a_port_with_the_ipv4_listener() {
+    // V6ONLY must be set, otherwise this second bind fails with EADDRINUSE on Linux defaults.
+    let v4 = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let port = v4.local_addr().unwrap().port();
+    let v6 = bind_tcp_v6_any(port).expect("IPv6 wildcard listener should bind the same port");
+    assert_eq!(v6.local_addr().unwrap().port(), port);
+    assert!(v6.local_addr().unwrap().is_ipv6());
+
+    let udp_v4 = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    let udp_port = udp_v4.local_addr().unwrap().port();
+    let udp_v6 =
+        bind_udp_v6_any(udp_port).expect("IPv6 wildcard socket should bind the same port");
+    assert_eq!(udp_v6.local_addr().unwrap().port(), udp_port);
 }
 
 #[test]

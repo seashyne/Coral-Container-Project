@@ -48,7 +48,7 @@ impl Default for DetachedOptions {
 /// Starts `args.container_id` under a detached monitor and returns once it is running.
 pub fn run_detached(
     images_dir: &Path,
-    args: LocalImageRunArgs,
+    mut args: LocalImageRunArgs,
     opts: DetachedOptions,
 ) -> Result<ExitCode> {
     let root = state_root();
@@ -63,7 +63,7 @@ pub fn run_detached(
     fs::create_dir_all(&bundle_dir)
         .with_context(|| format!("create bundle dir '{}'", bundle_dir.display()))?;
 
-    let (mut spec, _is_bridge) = build_local_bundle(images_dir, &args, &bundle_dir)?;
+    let (mut spec, _is_bridge) = build_local_bundle(images_dir, &mut args, &bundle_dir)?;
     if let Some(cmd) = &opts.health_cmd {
         spec.annotations.insert("coral.health.cmd".into(), cmd.clone());
         spec.annotations.insert(

@@ -49,6 +49,8 @@ pub struct LocalImageRunArgs {
     pub envs: Vec<String>,
     pub volumes: Vec<String>,
     pub ports: Vec<String>,
+    /// `-P` / `--publish-all`: publish every `EXPOSE`d container port on an ephemeral host port.
+    pub publish_all: bool,
     pub network: String,
     pub network_aliases: Vec<String>,
     pub dns: Vec<String>,
@@ -79,14 +81,21 @@ pub fn run_from_image_local(
     mgr: &ContainerManager,
     state_root: &Path,
     images_dir: &Path,
-    args: LocalImageRunArgs,
+    mut args: LocalImageRunArgs,
 ) -> Result<ExitCode> {
     let bundle_dir = state_root.join(".cli-bundles").join(&args.container_id);
     fs::create_dir_all(&bundle_dir)
         .with_context(|| format!("create temporary bundle dir '{}'", bundle_dir.display()))?;
-    let (_spec, is_bridge_net) = build_local_bundle(images_dir, &args, &bundle_dir)?;
-    let _proxies =
+    let (_spec, is_bridge_net) = build_local_bundle(images_dir, &mut args, &bundle_dir)?;
+    let proxies =
         ForkedPortProxies::start(&args.ports, is_bridge_net, state_root, &args.container_id)?;
+    if let Some(specs) = proxies.resolved_specs() {
+        for spec in specs {
+            if let Ok(pm) = coral_net::PortMapping::parse(&spec) {
+                eprintln!("Published {pm}");
+            }
+        }
+    }
     let run_res = mgr.run(
         &args.container_id,
         &bundle_dir,
@@ -111,7 +120,7 @@ pub fn run_from_image_local(
 /// bundle to a per-container monitor instead of blocking).
 pub fn build_local_bundle(
     images_dir: &Path,
-    args: &LocalImageRunArgs,
+    args: &mut LocalImageRunArgs,
     bundle_dir: &Path,
 ) -> Result<(OciSpec, bool)> {
     let rootfs_path = if Path::new(&args.image).is_dir() {
@@ -236,6 +245,10 @@ pub fn build_local_bundle(
     }
 
     let img_cfg = OciImageConfig::load_for_rootfs(&rootfs_path);
+    if args.publish_all {
+        let extra = img_cfg.publish_all_specs(&args.ports);
+        args.ports.extend(extra);
+    }
     let effective_user = args
         .user
         .as_deref()

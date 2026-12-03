@@ -22,6 +22,8 @@ pub struct DaemonRunOptions {
     pub envs: Vec<String>,
     pub volumes: Vec<String>,
     pub ports: Vec<String>,
+    /// `-P` / `--publish-all`: expand the image's `EXPOSE`d ports into ephemeral host ports.
+    pub publish_all: bool,
     pub network: String,
     pub dns: Vec<String>,
     pub extra_hosts: Vec<String>,
@@ -145,6 +147,10 @@ pub async fn cmd_run_via_daemon(addr: &str, opts: DaemonRunOptions) -> Result<Ex
     }
     if !opts.ports.is_empty() {
         annotations.insert("coral.ports".into(), opts.ports.join(","));
+    }
+    if opts.publish_all {
+        // The daemon owns the image config, so it expands EXPOSE at create time.
+        annotations.insert("coral.publish-all".into(), "true".into());
     }
     if !opts.network.trim().is_empty() {
         annotations.insert("coral.network".into(), opts.network.trim().to_string());

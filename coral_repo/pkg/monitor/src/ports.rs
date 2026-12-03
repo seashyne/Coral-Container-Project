@@ -12,6 +12,11 @@ use std::sync::{Arc, Mutex};
 
 pub struct ForkedPortProxies {
     pids: Vec<i32>,
+    /// Every requested mapping in order, with `host_port` filled in for ephemeral (`:0`) specs.
+    resolved: Vec<PortMapping>,
+    /// Whether any spec asked for an ephemeral host port, i.e. whether `resolved` is worth
+    /// persisting back into the container record.
+    had_ephemeral: bool,
 }
 
 fn wait_for_bridge_pid(is_bridge_net: bool, state_root: &Path, cid: &str) -> Option<i32> {
@@ -63,12 +68,18 @@ impl ForkedPortProxies {
         container_id: &str,
     ) -> Result<Self> {
         let mut pids = Vec::new();
+        let mut resolved = Vec::new();
+        let mut had_ephemeral = false;
         let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
         for raw in specs {
             for pm in PortMapping::parse_many(raw)? {
-                // Docker rejects `-p 8080:80 -p 8080:81` up front; catching it here gives a clear
-                // message instead of a bind failure after the container is already running.
-                if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
+                if pm.is_ephemeral() {
+                    // The kernel hands out a distinct free port per `:0`, so there is nothing to
+                    // compare against; recording it below would also collide across replicas.
+                    had_ephemeral = true;
+                } else if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
+                    // Docker rejects `-p 8080:80 -p 8080:81` up front; catching it here gives a
+                    // clear message instead of a bind failure after the container is running.
                     bail!(
                         "host port {}:{}/{} is published more than once",
                         pm.bind_ip,
@@ -77,6 +88,7 @@ impl ForkedPortProxies {
                     );
                 }
                 if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
+                    resolved.push(pm);
                     continue;
                 }
                 let listen_addr = format!("{}:{}", pm.bind_ip, pm.host_port);
@@ -88,7 +100,23 @@ impl ForkedPortProxies {
                     PortProtocol::Tcp => {
                         let listener = TcpListener::bind(&listen_addr)
                             .with_context(|| format!("bind TCP port forwarder on {listen_addr}"))?;
-                        fork_proxy_child(move || {
+                        let mut bound = pm;
+                        bound.host_port = listener.local_addr()?.port();
+                        let v6 = ipv6_companion(&bound, coral_net::bind_tcp_v6_any);
+                        let sr_v6 = state_root_buf.clone();
+                        let cid_v6 = cid_str.clone();
+                        let pid = fork_proxy_child(move || {
+                            if let Some(v6) = v6 {
+                                std::thread::spawn(move || {
+                                    run_tcp_proxy_loop(
+                                        v6,
+                                        is_bridge_net,
+                                        sr_v6,
+                                        cid_v6,
+                                        container_port,
+                                    );
+                                });
+                            }
                             run_tcp_proxy_loop(
                                 listener,
                                 is_bridge_net,
@@ -96,12 +124,30 @@ impl ForkedPortProxies {
                                 cid_str,
                                 container_port,
                             );
-                        })?
+                        })?;
+                        resolved.push(bound);
+                        pid
                     }
                     PortProtocol::Udp => {
                         let host_sock = UdpSocket::bind(&listen_addr)
                             .with_context(|| format!("bind UDP port forwarder on {listen_addr}"))?;
-                        fork_proxy_child(move || {
+                        let mut bound = pm;
+                        bound.host_port = host_sock.local_addr()?.port();
+                        let v6 = ipv6_companion(&bound, coral_net::bind_udp_v6_any);
+                        let sr_v6 = state_root_buf.clone();
+                        let cid_v6 = cid_str.clone();
+                        let pid = fork_proxy_child(move || {
+                            if let Some(v6) = v6 {
+                                std::thread::spawn(move || {
+                                    run_udp_proxy_loop(
+                                        v6,
+                                        is_bridge_net,
+                                        sr_v6,
+                                        cid_v6,
+                                        container_port,
+                                    );
+                                });
+                            }
                             run_udp_proxy_loop(
                                 host_sock,
                                 is_bridge_net,
@@ -109,13 +155,46 @@ impl ForkedPortProxies {
                                 cid_str,
                                 container_port,
                             );
-                        })?
+                        })?;
+                        resolved.push(bound);
+                        pid
                     }
                 };
                 pids.push(pid);
             }
         }
-        Ok(Self { pids })
+        Ok(Self {
+            pids,
+            resolved,
+            had_ephemeral,
+        })
+    }
+
+    /// The specs to persist when an ephemeral port was resolved, `None` otherwise.
+    pub fn resolved_specs(&self) -> Option<Vec<String>> {
+        self.had_ephemeral
+            .then(|| self.resolved.iter().map(PortMapping::to_spec).collect())
+    }
+}
+
+/// Binds the IPv6 companion listener for a wildcard publish.
+///
+/// IPv6 is best-effort: a host with IPv6 disabled (`disable_ipv6=1`, no `AF_INET6`) must still be
+/// able to publish over IPv4, so a failure here is logged instead of aborting the container.
+fn ipv6_companion<T>(bound: &PortMapping, bind: impl FnOnce(u16) -> io::Result<T>) -> Option<T> {
+    if bound.bind_ip != "0.0.0.0" {
+        return None;
+    }
+    match bind(bound.host_port) {
+        Ok(sock) => Some(sock),
+        Err(err) => {
+            tracing::warn!(
+                port = bound.host_port,
+                protocol = %bound.protocol,
+                "IPv6 listener unavailable, publishing over IPv4 only: {err}"
+            );
+            None
+        }
     }
 }
 

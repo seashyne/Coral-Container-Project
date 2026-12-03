@@ -121,8 +121,9 @@ impl PortMapping {
             }
         };
 
-        let (host_start, host_end) = parse_port_range(host_str, "host", raw)?;
-        let (ctr_start, ctr_end) = parse_port_range(ctr_str, "container", raw)?;
+        // `-p 0:80` asks the kernel for a free host port, so zero is valid on the host side only.
+        let (host_start, host_end) = parse_port_range(host_str, "host", raw, true)?;
+        let (ctr_start, ctr_end) = parse_port_range(ctr_str, "container", raw, false)?;
         let host_len = u32::from(host_end) - u32::from(host_start) + 1;
         let ctr_len = u32::from(ctr_end) - u32::from(ctr_start) + 1;
         if host_len != ctr_len {
@@ -140,10 +141,37 @@ impl PortMapping {
             })
             .collect())
     }
+
+    /// True when the host port is `0`, i.e. the kernel picks a free port at bind time.
+    pub fn is_ephemeral(&self) -> bool {
+        self.host_port == 0
+    }
+
+    /// Serializes back to a `coral.ports` spec, so a resolved ephemeral port can be persisted and
+    /// re-published by `coral port` / `coral ps`.
+    pub fn to_spec(&self) -> String {
+        let base = if self.bind_ip == "0.0.0.0" {
+            format!("{}:{}", self.host_port, self.container_port)
+        } else {
+            format!("{}:{}:{}", self.bind_ip, self.host_port, self.container_port)
+        };
+        match self.protocol {
+            PortProtocol::Tcp => base,
+            PortProtocol::Udp => format!("{base}/udp"),
+        }
+    }
 }
 
-/// Parses `PORT` or `START-END` into an inclusive range of non-zero ports.
-fn parse_port_range(text: &str, what: &str, raw: &str) -> Result<(u16, u16), NetError> {
+/// Parses `PORT` or `START-END` into an inclusive range.
+///
+/// `allow_zero` admits the single port `0`, which asks the kernel for an ephemeral port; it is
+/// only meaningful for the host side of a mapping and never for a range.
+fn parse_port_range(
+    text: &str,
+    what: &str,
+    raw: &str,
+    allow_zero: bool,
+) -> Result<(u16, u16), NetError> {
     let (start_str, end_str) = match text.split_once('-') {
         Some((a, b)) => (a, b),
         None => (text, text),
@@ -154,9 +182,12 @@ fn parse_port_range(text: &str, what: &str, raw: &str) -> Result<(u16, u16), Net
     let end: u16 = end_str.trim().parse().map_err(|_| {
         NetError::Validation(format!("invalid {what} port '{text}' in '{raw}'"))
     })?;
+    if allow_zero && start == 0 && end == 0 {
+        return Ok((0, 0));
+    }
     if start == 0 || end == 0 {
         return Err(NetError::Validation(format!(
-            "port numbers must be non-zero in '{raw}'"
+            "port numbers must be non-zero in '{raw}' (only a single `0` host port is allowed, for an ephemeral port)"
         )));
     }
     if end < start {
@@ -176,4 +207,71 @@ impl std::fmt::Display for PortMapping {
             self.bind_ip, self.host_port, self.container_port, self.protocol
         )
     }
+}
+
+/// Binds an IPv6 wildcard socket with `IPV6_V6ONLY=1`.
+///
+/// `V6ONLY` is required so this listener can coexist with the IPv4 wildcard listener on the same
+/// port: on Linux the default (`net.ipv6.bindv6only=0`) makes `[::]:8080` and `0.0.0.0:8080`
+/// collide. The descriptor is returned still un-listened so TCP and UDP can share the setup.
+fn bind_v6_any(port: u16, socket_type: libc::c_int) -> std::io::Result<libc::c_int> {
+    let fd = unsafe { libc::socket(libc::AF_INET6, socket_type | libc::SOCK_CLOEXEC, 0) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let one: libc::c_int = 1;
+    let rc = unsafe {
+        libc::setsockopt(
+            fd,
+            libc::IPPROTO_IPV6,
+            libc::IPV6_V6ONLY,
+            (&raw const one).cast(),
+            std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+        )
+    };
+    if rc < 0 {
+        let err = std::io::Error::last_os_error();
+        unsafe { libc::close(fd) };
+        return Err(err);
+    }
+
+    let mut addr: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+    addr.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+    addr.sin6_port = port.to_be();
+    addr.sin6_addr = unsafe { libc::in6addr_any };
+    let rc = unsafe {
+        libc::bind(
+            fd,
+            (&raw const addr).cast(),
+            std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+        )
+    };
+    if rc < 0 {
+        let err = std::io::Error::last_os_error();
+        unsafe { libc::close(fd) };
+        return Err(err);
+    }
+    Ok(fd)
+}
+
+/// Binds an IPv6 wildcard TCP listener on `port` (dual-stack with a separate IPv4 listener).
+pub fn bind_tcp_v6_any(port: u16) -> std::io::Result<std::net::TcpListener> {
+    use std::os::fd::FromRawFd;
+
+    let fd = bind_v6_any(port, libc::SOCK_STREAM)?;
+    if unsafe { libc::listen(fd, 1024) } < 0 {
+        let err = std::io::Error::last_os_error();
+        unsafe { libc::close(fd) };
+        return Err(err);
+    }
+    Ok(unsafe { std::net::TcpListener::from_raw_fd(fd) })
+}
+
+/// Binds an IPv6 wildcard UDP socket on `port` (dual-stack with a separate IPv4 socket).
+pub fn bind_udp_v6_any(port: u16) -> std::io::Result<std::net::UdpSocket> {
+    use std::os::fd::FromRawFd;
+
+    let fd = bind_v6_any(port, libc::SOCK_DGRAM)?;
+    Ok(unsafe { std::net::UdpSocket::from_raw_fd(fd) })
 }

@@ -24,7 +24,11 @@ pub struct MonitorConfig {
 }
 
 /// Supervises one container until it stops and no restart policy applies.
-pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: MonitorConfig) -> Result<()> {
+pub async fn run_monitor(
+    mut record: MonitorRecord,
+    state: FileMonitorState,
+    cfg: MonitorConfig,
+) -> Result<()> {
     let id = record.id.clone();
     state.update(&id, &mut |r| {
         r.monitor_pid = Some(std::process::id() as i32);
@@ -82,11 +86,22 @@ pub async fn run_monitor(record: MonitorRecord, state: FileMonitorState, cfg: Mo
                 return Err(err);
             }
         };
+        // `-p 0:80` is resolved by the kernel at bind time; persist the real port so `coral ps`,
+        // `coral port` and later restarts all agree on it.
+        let resolved_ports = proxies
+            .as_ref()
+            .and_then(ForkedPortProxies::resolved_specs);
+        if let Some(specs) = &resolved_ports {
+            record.ports = specs.clone();
+        }
         state.update(&id, &mut |r| {
             r.state = "running".into();
             r.pid = pid;
             r.ip = network_lease.as_ref().map(|lease| lease.ip.to_string());
             r.health = Some("starting".into());
+            if let Some(specs) = &resolved_ports {
+                r.ports = specs.clone();
+            }
         })?;
 
         let health_task: Option<JoinHandle<()>> = health.as_ref().and_then(|hc| {

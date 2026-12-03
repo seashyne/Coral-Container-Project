@@ -14,6 +14,16 @@ use tracing::info;
 
 type UdpPeerMap = Arc<Mutex<HashMap<SocketAddr, (Arc<UdpSocket>, JoinHandle<()>)>>>;
 
+/// Forwarders started for one container, plus the mappings they actually bound.
+pub(crate) struct PortForwarders {
+    pub handles: Vec<JoinHandle<()>>,
+    /// Every requested mapping in order, with `host_port` filled in for ephemeral (`:0`) specs.
+    pub resolved: Vec<PortMapping>,
+    /// Whether any spec asked for an ephemeral host port, i.e. whether `resolved` must be
+    /// written back into the container's `coral.ports` annotation.
+    pub had_ephemeral: bool,
+}
+
 struct AbortPeersOnDrop(UdpPeerMap);
 
 impl Drop for AbortPeersOnDrop {
@@ -49,10 +59,11 @@ pub(crate) async fn spawn_port_forwarders(
     raw_ports: &str,
     is_bridge_net: bool,
     runtime_root: &Path,
-) -> Result<Vec<JoinHandle<()>>, Status> {
+) -> Result<PortForwarders, Status> {
     let mut handles = Vec::new();
     let mut published: HashSet<(String, u16, PortProtocol)> = HashSet::new();
     let mut mappings = Vec::new();
+    let mut had_ephemeral = false;
     for item in raw_ports.split(['\n', ',']) {
         let trimmed = item.trim();
         if trimmed.is_empty() {
@@ -61,8 +72,11 @@ pub(crate) async fn spawn_port_forwarders(
         let parsed = PortMapping::parse_many(trimmed)
             .map_err(|e| Status::invalid_argument(format!("invalid port mapping: {e}")))?;
         for pm in parsed {
-            // Docker rejects a host port published twice instead of failing at bind time.
-            if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
+            if pm.is_ephemeral() {
+                // Each `:0` gets its own free port, so there is no duplicate to detect.
+                had_ephemeral = true;
+            } else if !published.insert((pm.bind_ip.clone(), pm.host_port, pm.protocol)) {
+                // Docker rejects a host port published twice instead of failing at bind time.
                 return Err(Status::already_exists(format!(
                     "host port {}:{}/{} is published more than once",
                     pm.bind_ip, pm.host_port, pm.protocol
@@ -72,8 +86,10 @@ pub(crate) async fn spawn_port_forwarders(
         }
     }
 
+    let mut resolved = Vec::with_capacity(mappings.len());
     for pm in mappings {
         if !is_bridge_net && pm.host_port == pm.container_port && pm.bind_ip == "0.0.0.0" {
+            resolved.push(pm);
             continue;
         }
         let listen_addr = format!("{}:{}", pm.bind_ip, pm.host_port);
@@ -85,21 +101,36 @@ pub(crate) async fn spawn_port_forwarders(
                 let listener = TcpListener::bind(&listen_addr).await.map_err(|e| {
                     Status::failed_precondition(format!("bind port forwarder {listen_addr}: {e}"))
                 })?;
+                let mut bound = pm;
+                bound.host_port = listener
+                    .local_addr()
+                    .map_err(|e| Status::internal(format!("resolve bound port: {e}")))?
+                    .port();
                 info!(
                     container_id = %container_id,
-                    from = %listen_addr,
-                    container_port = pm.container_port,
+                    from = %format!("{}:{}", bound.bind_ip, bound.host_port),
+                    container_port = bound.container_port,
                     proto = "tcp",
                     bridge = is_bridge_net,
                     "forwarding container port"
                 );
                 handles.push(spawn_tcp_forwarder(
                     listener,
-                    pm.container_port,
+                    bound.container_port,
                     is_bridge_net,
-                    rt_root,
-                    cid_for_port,
+                    rt_root.clone(),
+                    cid_for_port.clone(),
                 ));
+                if let Some(v6) = tcp_v6_companion(&bound) {
+                    handles.push(spawn_tcp_forwarder(
+                        v6,
+                        bound.container_port,
+                        is_bridge_net,
+                        rt_root,
+                        cid_for_port,
+                    ));
+                }
+                resolved.push(bound);
             }
             PortProtocol::Udp => {
                 let host_sock = UdpSocket::bind(&listen_addr).await.map_err(|e| {
@@ -107,25 +138,87 @@ pub(crate) async fn spawn_port_forwarders(
                         "bind UDP port forwarder {listen_addr}: {e}"
                     ))
                 })?;
+                let mut bound = pm;
+                bound.host_port = host_sock
+                    .local_addr()
+                    .map_err(|e| Status::internal(format!("resolve bound port: {e}")))?
+                    .port();
                 info!(
                     container_id = %container_id,
-                    from = %listen_addr,
-                    container_port = pm.container_port,
+                    from = %format!("{}:{}", bound.bind_ip, bound.host_port),
+                    container_port = bound.container_port,
                     proto = "udp",
                     bridge = is_bridge_net,
                     "forwarding container port"
                 );
                 handles.push(spawn_udp_forwarder(
                     Arc::new(host_sock),
-                    pm.container_port,
+                    bound.container_port,
                     is_bridge_net,
-                    rt_root,
-                    cid_for_port,
+                    rt_root.clone(),
+                    cid_for_port.clone(),
                 ));
+                if let Some(v6) = udp_v6_companion(&bound) {
+                    handles.push(spawn_udp_forwarder(
+                        Arc::new(v6),
+                        bound.container_port,
+                        is_bridge_net,
+                        rt_root,
+                        cid_for_port,
+                    ));
+                }
+                resolved.push(bound);
             }
         }
     }
-    Ok(handles)
+    Ok(PortForwarders {
+        handles,
+        resolved,
+        had_ephemeral,
+    })
+}
+
+/// IPv6 companion listener for a wildcard publish.
+///
+/// Best-effort: hosts with IPv6 disabled must still publish over IPv4, so failures are logged.
+fn tcp_v6_companion(bound: &PortMapping) -> Option<TcpListener> {
+    if bound.bind_ip != "0.0.0.0" {
+        return None;
+    }
+    let bound_res = coral_net::bind_tcp_v6_any(bound.host_port).and_then(|listener| {
+        listener.set_nonblocking(true)?;
+        TcpListener::from_std(listener)
+    });
+    match bound_res {
+        Ok(listener) => Some(listener),
+        Err(err) => {
+            tracing::warn!(
+                port = bound.host_port,
+                "IPv6 listener unavailable, publishing over IPv4 only: {err}"
+            );
+            None
+        }
+    }
+}
+
+fn udp_v6_companion(bound: &PortMapping) -> Option<UdpSocket> {
+    if bound.bind_ip != "0.0.0.0" {
+        return None;
+    }
+    let bound_res = coral_net::bind_udp_v6_any(bound.host_port).and_then(|sock| {
+        sock.set_nonblocking(true)?;
+        UdpSocket::from_std(sock)
+    });
+    match bound_res {
+        Ok(sock) => Some(sock),
+        Err(err) => {
+            tracing::warn!(
+                port = bound.host_port,
+                "IPv6 listener unavailable, publishing over IPv4 only: {err}"
+            );
+            None
+        }
+    }
 }
 
 fn spawn_tcp_forwarder(

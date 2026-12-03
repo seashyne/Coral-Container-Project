@@ -125,14 +125,29 @@ pub(super) async fn start_container(
     let runtime_root = svc.runtime_root();
 
     if let Some(raw_ports) = ports_spec {
-        let handles =
+        let forwarders =
             spawn_port_forwarders(&id, &raw_ports, is_bridge_net, &runtime_root).await?;
-        if !handles.is_empty() {
+        if !forwarders.handles.is_empty() {
             svc.store
                 .write()
                 .await
                 .port_forwarders
-                .insert(id.clone(), handles);
+                .insert(id.clone(), forwarders.handles);
+        }
+        if forwarders.had_ephemeral {
+            // `-p 0:80` is resolved at bind time; write the real ports back so `coral ps`,
+            // `coral port` and a daemon restart all agree on them.
+            let specs = forwarders
+                .resolved
+                .iter()
+                .map(coral_net::PortMapping::to_spec)
+                .collect::<Vec<_>>()
+                .join(",");
+            let mut store = svc.store.write().await;
+            if let Some(ctr) = store.containers.get_mut(&id) {
+                ctr.config.annotations.insert("coral.ports".into(), specs);
+            }
+            svc.persist_state(&store);
         }
     }
 

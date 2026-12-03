@@ -26,7 +26,8 @@ pub use vswitch::RootlessVSwitch;
 pub use vswitch_tap::open_tap_in_netns;
 pub use egress::{EgressBackend, RootlessEgressGuard, detect_egress_backend};
 pub use netns::{
-    PortMapping, PortProtocol, bring_loopback_up, connect_container_port, connect_container_udp,
+    PortMapping, PortProtocol, bind_tcp_v6_any, bind_udp_v6_any, bring_loopback_up,
+    connect_container_port, connect_container_udp,
 };
 pub use networks::{
     NetworkRecord, builtin_networks, create_network, create_network_at, default_networks_file,

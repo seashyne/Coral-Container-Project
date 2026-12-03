@@ -110,6 +110,29 @@ impl OciImageConfig {
         serde_json::from_str(&raw).unwrap_or_default()
     }
 
+    /// `docker run -P`: one ephemeral host port (`0:<port>`) per EXPOSEd container port that is
+    /// not already published explicitly by `existing`.
+    pub fn publish_all_specs(&self, existing: &[String]) -> Vec<String> {
+        let mut taken: Vec<(u16, coral_net::PortProtocol)> = existing
+            .iter()
+            .filter_map(|spec| coral_net::PortMapping::parse_many(spec).ok())
+            .flatten()
+            .map(|pm| (pm.container_port, pm.protocol))
+            .collect();
+        let mut specs = Vec::new();
+        for raw in &self.exposed_ports {
+            let Ok(pm) = coral_net::PortMapping::parse(raw) else {
+                continue;
+            };
+            if taken.contains(&(pm.container_port, pm.protocol)) {
+                continue;
+            }
+            taken.push((pm.container_port, pm.protocol));
+            specs.push(format!("0:{}/{}", pm.container_port, pm.protocol));
+        }
+        specs
+    }
+
     /// Saves `image-config.json` alongside an image's `rootfs` directory.
     pub fn save_for_rootfs(&self, rootfs: &Path) -> Result<()> {
         let Some(path) = config_path_for_rootfs(rootfs) else {
@@ -251,6 +274,29 @@ pub fn resolve_container_user(rootfs: &Path, user_spec: &str) -> Option<(u32, u3
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn publish_all_expands_exposed_ports_into_ephemeral_specs() {
+        let cfg = OciImageConfig {
+            exposed_ports: vec!["80/tcp".into(), "53/udp".into()],
+            ..Default::default()
+        };
+        // Nothing published yet: both exposed ports get an ephemeral host port.
+        assert_eq!(
+            cfg.publish_all_specs(&[]),
+            vec!["0:80/tcp".to_string(), "0:53/udp".to_string()]
+        );
+        // An explicit `-p 8080:80` suppresses only that container port + protocol.
+        assert_eq!(
+            cfg.publish_all_specs(&["8080:80".to_string()]),
+            vec!["0:53/udp".to_string()]
+        );
+        // Same container port on another protocol is still published.
+        assert_eq!(
+            cfg.publish_all_specs(&["8080:80/udp".to_string()]),
+            vec!["0:80/tcp".to_string(), "0:53/udp".to_string()]
+        );
+    }
 
     #[test]
     fn resolves_nginx_and_python_entrypoint_cmd_and_env() {

@@ -53,24 +53,52 @@ pub(super) async fn create_container(
     let mut config = config;
     svc.configure_container_network(&mut store, &sandbox, &mut config)?;
 
-    if !config.annotations.contains_key("coral.health.cmd") {
-        let img_cfg = crate::images::OciImageConfig::load_for_rootfs(&rootfs_path);
-        if let Some(hc) = img_cfg.healthcheck_cmd
-            && !hc.trim().is_empty()
-        {
-            config.annotations.insert("coral.health.cmd".into(), hc);
-            if img_cfg.healthcheck_interval_ms > 0 {
-                config.annotations.insert(
-                    "coral.health.interval_ms".into(),
-                    img_cfg.healthcheck_interval_ms.to_string(),
-                );
-            }
-            if img_cfg.healthcheck_retries > 0 {
-                config.annotations.insert(
-                    "coral.health.retries".into(),
-                    img_cfg.healthcheck_retries.to_string(),
-                );
-            }
+    let img_cfg = crate::images::OciImageConfig::load_for_rootfs(&rootfs_path);
+
+    if config
+        .annotations
+        .get("coral.publish-all")
+        .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    {
+        // `docker run -P`: the daemon owns the image config, so EXPOSE is expanded here into
+        // ephemeral (`0:<port>`) host ports, skipping anything `-p` already published.
+        let existing: Vec<String> = config
+            .annotations
+            .get("coral.ports")
+            .map(|raw| {
+                raw.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let extra = img_cfg.publish_all_specs(&existing);
+        if !extra.is_empty() {
+            let mut merged = existing;
+            merged.extend(extra);
+            config
+                .annotations
+                .insert("coral.ports".into(), merged.join(","));
+        }
+    }
+
+    if !config.annotations.contains_key("coral.health.cmd")
+        && let Some(hc) = img_cfg.healthcheck_cmd
+        && !hc.trim().is_empty()
+    {
+        config.annotations.insert("coral.health.cmd".into(), hc);
+        if img_cfg.healthcheck_interval_ms > 0 {
+            config.annotations.insert(
+                "coral.health.interval_ms".into(),
+                img_cfg.healthcheck_interval_ms.to_string(),
+            );
+        }
+        if img_cfg.healthcheck_retries > 0 {
+            config.annotations.insert(
+                "coral.health.retries".into(),
+                img_cfg.healthcheck_retries.to_string(),
+            );
         }
     }
     let sandbox_cfg = req.sandbox_config.unwrap_or_else(|| sandbox.config.clone());
