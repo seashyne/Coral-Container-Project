@@ -10,41 +10,55 @@ export CORAL_NETWORKS_FILE="$ROOT/networks.json"
 export CORAL_ADDR="${CORAL_ADDR:-http://127.0.0.1:1}"
 IMAGE="${CORAL_TEST_IMAGE:-alpine:3.20}"
 cleanup() {
-    for id in t1 t2 t3 n1 n2; do
+    for id in t1 t2 t3 n1 n2 demo-db demo-web demo-web-2; do
         coral rm -f "$id" >/dev/null 2>&1 || true
     done
     rm -rf "$ROOT"
 }
 trap cleanup EXIT
 
-echo "[1/10] coral run -d --local returns immediately"
+# Asserts that a command succeeds and its stdout matches a regex.
+# Captures instead of `cmd | grep -q`: grep closes the pipe after the first match, and the
+# producer then dies of SIGPIPE, which `pipefail` turns into a spurious failure.
+expect() {
+    local pattern="$1"
+    shift
+    local out
+    out=$("$@" 2>/dev/null) || {
+        echo "    command failed: $*" >&2
+        return 1
+    }
+    grep -q -- "$pattern" <<<"$out"
+}
+
+echo "[1/11] coral run -d --local returns immediately"
 start=$(date +%s%N)
 coral run -d --local --name t1 "$IMAGE" sh -c 'echo hello; sleep 120' >/dev/null
 elapsed_ms=$(( ($(date +%s%N) - start) / 1000000 ))
 echo "    returned in ${elapsed_ms}ms"
 [ "$elapsed_ms" -lt 5000 ]
 
-echo "[2/10] coral ps lists the container as running"
-coral ps 2>/dev/null | grep -q "t1.*running"
+echo "[2/11] coral ps lists the container as running"
+expect "t1.*running" coral ps
 
-echo "[3/10] coral logs captures stdout"
+echo "[3/11] coral logs captures stdout"
 for _ in $(seq 1 40); do
-    coral logs t1 2>/dev/null | grep -q hello && break
+    if expect hello coral logs t1; then break; fi
     sleep 0.1
 done
-coral logs t1 2>/dev/null | grep -q hello
+expect hello coral logs t1
 
-echo "[4/10] coral exec reaches the live container"
-coral exec t1 -- /bin/sh -c 'echo inside' 2>/dev/null | grep -q inside
+echo "[4/11] coral exec reaches the live container"
+expect inside coral exec t1 -- /bin/sh -c 'echo inside'
 
-echo "[5/10] restart policy restarts an exiting container"
+echo "[5/11] restart policy restarts an exiting container"
 coral run -d --local --name t2 --restart always "$IMAGE" sh -c 'exit 3' >/dev/null
 sleep 2
 restarts=$(python3 -c "import json;print(json.load(open('$CORAL_STATE_ROOT/t2/monitor.json'))['restarts'])")
 echo "    restarts=$restarts"
 [ "$restarts" -ge 1 ]
 
-echo "[6/10] custom network allocates an IP through the per-network broker"
+echo "[6/11] custom network allocates an IP through the per-network broker"
 coral network create backend >/dev/null
 coral run -d --local --name n1 --network backend "$IMAGE" sh -c 'sleep 120' >/dev/null
 coral run -d --local --name n2 --network backend "$IMAGE" sh -c 'sleep 120' >/dev/null
@@ -54,29 +68,73 @@ ip2=$(python3 -c "import json;print(json.load(open('$CORAL_STATE_ROOT/n2/monitor
 echo "    n1=$ip1 n2=$ip2"
 [ -n "$ip1" ] && [ -n "$ip2" ] && [ "$ip1" != "$ip2" ]
 
-echo "[7/10] siblings resolve and reach each other over the vswitch"
-coral exec n1 -- cat /etc/hosts 2>/dev/null | grep -q "$ip2"
+echo "[7/11] siblings resolve and reach each other over the vswitch"
+expect "$ip2" coral exec n1 -- cat /etc/hosts
 coral exec n1 -- ping -c1 -W2 n2 >/dev/null
 
-echo "[8/10] leaving the network rewrites the remaining member's hosts"
+echo "[8/11] leaving the network rewrites the remaining member's hosts"
 coral stop n2 >/dev/null
 sleep 1
-! coral exec n1 -- cat /etc/hosts 2>/dev/null | grep -q "$ip2"
+! expect "$ip2" coral exec n1 -- cat /etc/hosts
 
-echo "[9/10] stop and rm clean up"
+echo "[9/11] stop and rm clean up"
 coral stop n1 >/dev/null
 sleep 1
 broker_pid=$(cat "$ROOT/networks/backend/broker.pid" 2>/dev/null || true)
 [ -z "$broker_pid" ] || ! kill -0 "$broker_pid" 2>/dev/null
 coral stop t1 >/dev/null
-coral ps 2>/dev/null | grep -q "t1.*stopped"
+expect "t1.*stopped" coral ps
 coral rm -f t1 >/dev/null
 [ ! -d "$CORAL_STATE_ROOT/t1" ]
 
-echo "[10/10] system prune reaps stopped containers and keeps active ones"
+echo "[10/11] system prune reaps stopped containers and keeps active ones"
 coral system prune >/dev/null 2>&1
 [ ! -d "$CORAL_STATE_ROOT/n1" ]
 [ ! -d "$CORAL_STATE_ROOT/n2" ]
 [ -d "$CORAL_STATE_ROOT/t2" ]
+
+echo "[11/11] compose up/down runs a project under per-container monitors"
+export CORAL_VOLUMES_DIR="$ROOT/volumes"
+coral network create demolab >/dev/null
+PROJ="$ROOT/project"
+mkdir -p "$PROJ"
+cat > "$PROJ/coral-compose.yml" <<'YAML'
+name: demo
+services:
+  db:
+    image: alpine:3.20
+    command: ["sh", "-c", "sleep 120"]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 1s
+    networks: [demolab]
+    volumes:
+      - demo-data:/data
+  web:
+    image: alpine:3.20
+    command: ["sh", "-c", "sleep 120"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [demolab]
+volumes:
+  demo-data:
+YAML
+coral compose -f "$PROJ/coral-compose.yml" up --local >/dev/null
+expect "demo-db.*running" coral ps
+expect "demo-web.*running" coral ps
+# Service names resolve over the vswitch, not the parser's 127.0.0.1 shortcuts.
+coral exec demo-web -- ping -c1 -W2 db >/dev/null
+# A second `up` is a no-op.
+expect "up-to-date" coral compose -f "$PROJ/coral-compose.yml" up --local
+# A changed definition recreates only that service.
+sed -i 's|    networks: \[demolab\]$|    networks: [demolab]\n    environment:\n      EXTRA: "1"|' "$PROJ/coral-compose.yml"
+expect "web.*recreated" coral compose -f "$PROJ/coral-compose.yml" up --local
+# `down -v` removes containers, the named volume and the project record.
+coral compose -f "$PROJ/coral-compose.yml" down --local -v >/dev/null
+[ ! -d "$CORAL_STATE_ROOT/demo-db" ]
+[ ! -d "$CORAL_STATE_ROOT/demo-web" ]
+[ ! -d "$CORAL_VOLUMES_DIR/demo-data" ]
+[ ! -f "$CORAL_STATE_ROOT/compose/demo.json" ]
 
 echo "All daemonless verifications PASSED"

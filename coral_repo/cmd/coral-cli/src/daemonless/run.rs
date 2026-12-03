@@ -16,6 +16,33 @@ pub struct DetachedOptions {
     pub health_interval_secs: u64,
     pub health_retries: u64,
     pub auto_remove: bool,
+    /// Compose project this container belongs to (`coral compose --local`).
+    pub project: Option<String>,
+    /// Compose service name.
+    pub service: Option<String>,
+    /// Fingerprint of the creation arguments, used by Compose to decide on recreation.
+    pub config_hash: Option<String>,
+    /// Print the container id on success (disabled for `compose up`, which prints its own rows).
+    pub print_id: bool,
+    /// Treat an exit before the container is ever observed `running` as success (one-shot services).
+    pub allow_immediate_exit: bool,
+}
+
+impl Default for DetachedOptions {
+    fn default() -> Self {
+        Self {
+            restart: "no".into(),
+            health_cmd: None,
+            health_interval_secs: 5,
+            health_retries: 3,
+            auto_remove: false,
+            project: None,
+            service: None,
+            config_hash: None,
+            print_id: true,
+            allow_immediate_exit: false,
+        }
+    }
 }
 
 /// Starts `args.container_id` under a detached monitor and returns once it is running.
@@ -55,8 +82,8 @@ pub fn run_detached(
         id: id.clone(),
         name: id.clone(),
         image: args.image.clone(),
-        project: None,
-        service: None,
+        project: opts.project.clone(),
+        service: opts.service.clone(),
         state: "starting".into(),
         pid: None,
         monitor_pid: None,
@@ -76,6 +103,7 @@ pub fn run_detached(
         network: args.network.clone(),
         aliases: args.network_aliases.clone(),
         ip: None,
+        config_hash: opts.config_hash.clone(),
         created_at: now_nanos(),
         message: String::new(),
     };
@@ -85,12 +113,39 @@ pub fn run_detached(
     let monitor_pid = spawn_monitor(&id)?;
     state.update(&id, &mut |r| r.monitor_pid = Some(monitor_pid))?;
 
-    wait_until_started(&id)?;
-    println!("{id}");
+    wait_until_started(&id, opts.allow_immediate_exit)?;
+    if opts.print_id {
+        println!("{id}");
+    }
     Ok(ExitCode::SUCCESS)
 }
 
-fn wait_until_started(id: &str) -> Result<()> {
+/// Restarts an existing, stopped daemonless container from its preserved bundle.
+///
+/// Used by `compose up` when a service definition is unchanged but its container is no longer
+/// running: the bundle (and therefore the overlay upper layer) is reused, so data written to the
+/// container filesystem survives the restart.
+pub fn start_existing(id: &str) -> Result<()> {
+    let state = monitor_state();
+    let record = state
+        .reconcile(id)
+        .with_context(|| format!("container '{id}' not found in daemonless state"))?;
+    // A live monitor means the container is already being supervised, possibly mid-restart.
+    if record.is_active() || record.monitor_pid.is_some_and(coral_monitor::state::pid_alive) {
+        return Ok(());
+    }
+    state.clear_stop(id)?;
+    state.update(id, &mut |r| {
+        r.state = "starting".into();
+        r.stopped_by_user = false;
+        r.message.clear();
+    })?;
+    let monitor_pid = spawn_monitor(id)?;
+    state.update(id, &mut |r| r.monitor_pid = Some(monitor_pid))?;
+    wait_until_started(id, false)
+}
+
+fn wait_until_started(id: &str, allow_immediate_exit: bool) -> Result<()> {
     let state = monitor_state();
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
@@ -103,6 +158,11 @@ fn wait_until_started(id: &str) -> Result<()> {
                         && record.monitor_pid.is_some_and(coral_monitor::state::pid_alive) =>
                 {
                     // The container already exited and the monitor is restarting it.
+                    return Ok(());
+                }
+                "exited" | "stopped" if allow_immediate_exit => {
+                    // One-shot service (Compose `init` jobs): the container ran and finished before
+                    // the monitor ever reported `running`, which is a success, not a failure.
                     return Ok(());
                 }
                 "exited" | "stopped" => {

@@ -18,7 +18,7 @@ pub(super) const DEFAULT_COMPOSE_FILES: &[&str] = &[
     "compose.yaml",
 ];
 
-pub(super) fn resolve_compose_file(explicit: Option<&Path>) -> Result<PathBuf> {
+pub(crate) fn resolve_compose_file(explicit: Option<&Path>) -> Result<PathBuf> {
     if let Some(p) = explicit {
         if !p.is_file() {
             bail!("compose file '{}' not found", p.display());
@@ -48,7 +48,7 @@ pub(super) fn load_compose_spec_optional(
     })
 }
 
-pub(super) fn resolve_project_name(
+pub(crate) fn resolve_project_name(
     cli_project: Option<&str>,
     spec: Option<&ComposeSpec>,
     compose_file: Option<&Path>,

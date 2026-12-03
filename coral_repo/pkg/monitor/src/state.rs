@@ -53,6 +53,9 @@ pub struct MonitorRecord {
     /// Virtual IP allocated by the network broker (custom networks only).
     #[serde(default)]
     pub ip: Option<String>,
+    /// Fingerprint of the creation arguments (Compose uses it to decide whether to recreate).
+    #[serde(default)]
+    pub config_hash: Option<String>,
     #[serde(default)]
     pub created_at: i64,
     #[serde(default)]
@@ -252,6 +255,7 @@ mod tests {
             network: "host".into(),
             aliases: vec![],
             ip: None,
+            config_hash: None,
             created_at: now_nanos(),
             message: String::new(),
         }

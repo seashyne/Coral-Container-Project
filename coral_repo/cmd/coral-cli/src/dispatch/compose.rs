@@ -17,12 +17,32 @@ pub(crate) fn compose(ctx: &Ctx, args: ComposeArgs) -> Result<ExitCode> {
     match action {
         ComposeAction::Up {
             detach,
+            local,
             build,
             wait,
             no_deps,
             scale,
             services,
         } => {
+            if local {
+                crate::daemonless::compose::up::up(
+                    &ctx.images_dir,
+                    &ctx.state_root,
+                    &ctx.addr,
+                    crate::daemonless::compose::up::UpOptions {
+                        file: file.as_deref(),
+                        env_file: env_file.as_deref(),
+                        project: project_name.as_deref(),
+                        profiles: &profiles,
+                        services: &services,
+                        build,
+                        wait,
+                        no_deps,
+                        scale: &scale,
+                    },
+                )?;
+                return Ok(ExitCode::SUCCESS);
+            }
             run_async(daemon_client::cmd_compose_up(
                 &ctx.addr,
                 &ctx.state_root,
@@ -39,7 +59,16 @@ pub(crate) fn compose(ctx: &Ctx, args: ComposeArgs) -> Result<ExitCode> {
                 &scale,
             ))?;
         }
-        ComposeAction::Down { volumes } => {
+        ComposeAction::Down { volumes, local } => {
+            if local {
+                crate::daemonless::compose::down::down(
+                    file.as_deref(),
+                    env_file.as_deref(),
+                    project_name.as_deref(),
+                    volumes,
+                )?;
+                return Ok(ExitCode::SUCCESS);
+            }
             run_async(daemon_client::cmd_compose_down(
                 &ctx.addr,
                 file.as_deref(),

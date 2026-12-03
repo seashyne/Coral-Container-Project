@@ -543,6 +543,12 @@ coral network create backend
 coral run -d --local --name db  --network backend postgres:16
 coral run -d --local --name api --network backend my-api:v1
 coral exec api -- ping -c1 db   # sibling resolve ผ่าน /etc/hosts ที่ broker อัปเดตให้สด ๆ
+
+# Compose แบบ daemonless: ทุก service รันใต้ monitor ของตัวเอง (ไม่มี daemon เลย)
+coral compose -f coral-compose.yml up --local
+coral compose -f coral-compose.yml up --local --scale api=3   # replica 2,3 ได้ alias ร่วมกัน
+coral ps                                                       # เห็นทุก service (SOURCE=local)
+coral compose -f coral-compose.yml down --local -v             # -v ลบ named volume ด้วย
 ```
 
 **หมายเหตุ**
@@ -561,3 +567,17 @@ coral exec api -- ping -c1 db   # sibling resolve ผ่าน /etc/hosts ที
   ลบ state dir ของ network นั้น — ทำงานได้แม้ daemon ไม่ได้รัน (จะขึ้น note ว่า daemon unavailable)
 - ตัวแปร `CORAL_STATE_ROOT` ใช้เปลี่ยน root ของ daemonless state (มีประโยชน์ใน CI/ทดสอบ)
   และ `CORAL_NETWORKS_FILE` ใช้ชี้ registry ของ network เมื่อแยก state root
+- `coral compose --local up` ทำงานเหมือน compose ปกติ แต่สร้าง container เป็น
+  `<project>-<service>` (replica ที่ 2 ขึ้นไปต่อท้าย `-2`, `-3`) ใต้ monitor ของตัวเอง:
+  - รอ `depends_on` ตามเงื่อนไข (`service_started` / `service_healthy` /
+    `service_completed_successfully`) โดยอ่าน `monitor.json`
+  - named volume ถูก provision ด้วย `ensure_named_volume` และ service ใช้ชื่อ service
+    เป็น network alias ให้อัตโนมัติ
+  - `up` ซ้ำจะ no-op (`up-to-date`); ถ้าแก้ definition ของ service ไหน จะ recreate เฉพาะตัวนั้น
+    (fingerprint เก็บใน `monitor.json` → `config_hash`) และ container ที่หยุดไปแล้วจะถูก start
+    ใหม่จาก bundle เดิม (ข้อมูลใน overlay ยังอยู่)
+  - one-shot service ที่จบก่อนถึง state `running` ถือว่าสำเร็จ (`init` job ไม่ทำให้ `up` ล้ม)
+  - service ที่ประกาศ `networks:` จะ join network นั้น (ต้อง `coral network create` ก่อน)
+    และตัด `<sibling>:127.0.0.1` ที่ parser ใส่ไว้ให้ออก เพื่อให้ broker จัดการ `/etc/hosts` แทน
+  - project record อยู่ที่ `<state>/compose/<project>.json` — `down` ใช้รายการนี้ (ถ้าไฟล์หาย
+    จะ fallback ไปสแกน `monitor.json` ที่มี `project` ตรงกัน)

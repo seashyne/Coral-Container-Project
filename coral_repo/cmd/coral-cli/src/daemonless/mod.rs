@@ -1,6 +1,7 @@
 //! Daemonless container support (`coral run -d --local`): a per-container monitor process
 //! supervises the container, and all state lives under the durable state root.
 
+pub mod compose;
 pub mod lifecycle;
 pub mod logs;
 pub mod prune;

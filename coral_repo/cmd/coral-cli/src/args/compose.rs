@@ -34,6 +34,10 @@ pub enum ComposeAction {
         #[arg(short = 'd', long)]
         detach: bool,
 
+        /// Run every service under its own monitor without `coral-daemon`
+        #[arg(long)]
+        local: bool,
+
         /// Force rebuilding images for services with a `build:` directive
         #[arg(long)]
         build: bool,
@@ -58,6 +62,10 @@ pub enum ComposeAction {
         /// Also delete named volumes declared in the Compose file
         #[arg(short = 'v', long)]
         volumes: bool,
+
+        /// Target containers running under per-container monitors instead of `coral-daemon`
+        #[arg(long)]
+        local: bool,
     },
     /// List containers belonging to the Compose stack
     Ps {

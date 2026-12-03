@@ -196,6 +196,7 @@ pub(crate) fn run(ctx: &Ctx, args: RunArgs) -> Result<ExitCode> {
                         health_interval_secs: health_interval,
                         health_retries: health_retries as u64,
                         auto_remove: rm,
+                        ..Default::default()
                     },
                 );
             }

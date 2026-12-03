@@ -9,6 +9,7 @@ mod ps;
 mod up;
 mod watch;
 
+pub(crate) use common::{resolve_compose_file, resolve_project_name};
 pub use lifecycle::{
     cmd_compose_down, cmd_compose_exec, cmd_compose_restart, cmd_compose_start, cmd_compose_stop,
 };
