@@ -260,4 +260,6 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.es, {
   "modal.runLandlock": "Aplicar Linux Landlock LSM",
   "modal.runReadOnly": "Sistema de archivos solo lectura (--read-only)",
   "settings.authToken": "Token Bearer de autenticación (opcional)",
+  "settings.btnCheckUpdates": "Buscar actualizaciones",
+  "settings.btnDownloadUpdate": "Descargar actualización",
 });

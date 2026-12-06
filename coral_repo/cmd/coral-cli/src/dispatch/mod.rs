@@ -94,6 +94,7 @@ pub(crate) fn dispatch(cli: Cli) -> Result<ExitCode> {
         Commands::Scan(args) => nextgen::scan(&ctx, args),
         Commands::Security(args) => nextgen::security(&ctx, args),
         Commands::Web(args) => nextgen::web(&ctx, args),
+        Commands::Upgrade(args) => nextgen::upgrade(&ctx, args),
         Commands::Generate(args) => generate::generate(&ctx, args),
         Commands::Monitor(args) => {
             daemonless::run_monitor_process(&args.id, &args.root)?;

@@ -260,4 +260,6 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.ja, {
   "modal.runLandlock": "Linux Landlock LSM を強制",
   "modal.runReadOnly": "読み取り専用ルートFS (--read-only)",
   "settings.authToken": "Bearer 認証トークン (任意)",
+  "settings.btnCheckUpdates": "アップデートを確認",
+  "settings.btnDownloadUpdate": "アップデートをダウンロード",
 });

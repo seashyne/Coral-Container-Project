@@ -1,6 +1,7 @@
 mod cri;
 mod daemon;
 mod settings;
+mod updater;
 
 use cri::AppState;
 use tauri::Manager;
@@ -68,6 +69,7 @@ pub fn run() {
             cri::security_audit,
             cri::vm_setup_kernel,
             cri::vm_boot,
+            updater::check_for_updates,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Coral Desktop")

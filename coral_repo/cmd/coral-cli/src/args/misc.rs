@@ -137,3 +137,23 @@ pub struct CompletionArgs {
     /// Target shell (`bash`, `zsh`, `fish`, `elvish`, `powershell`)
     pub shell: Shell,
 }
+
+/// Arguments for `coral upgrade` (`coral self-update`).
+#[derive(Debug, Args)]
+pub struct UpgradeArgs {
+    /// Check whether a newer Coral release is available without installing it
+    #[arg(long)]
+    pub check: bool,
+
+    /// Install a specific release tag (e.g. `v2.11.0`) instead of latest
+    #[arg(long)]
+    pub version: Option<String>,
+
+    /// Reinstall even when already on the latest version
+    #[arg(long)]
+    pub force: bool,
+
+    /// Output release metadata as JSON
+    #[arg(long)]
+    pub json: bool,
+}

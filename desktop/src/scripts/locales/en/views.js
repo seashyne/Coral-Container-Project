@@ -282,6 +282,8 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.en, {
 
   "settings.aboutBrand": "Coral Desktop",
   "settings.aboutDesc": "Fast, lightweight container and VM manager built with Rust.",
+  "settings.btnCheckUpdates": "Check for Updates",
+  "settings.btnDownloadUpdate": "Download Update",
   "settings.aboutCredit": "Window chrome design inspired by Kiri (Apache-2.0). Coral is an independent project; the Kiri name and logo are not used.",
 
 });

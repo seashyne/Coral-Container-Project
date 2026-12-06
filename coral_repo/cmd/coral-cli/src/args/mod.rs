@@ -29,7 +29,7 @@ pub use images::{
 pub use machine::{MachineAction, MachineArgs};
 pub use misc::{
     CompletionArgs, CriStatusArgs, KeygenArgs, SbomArgs, ScanArgs, SecurityAction, SecurityArgs,
-    SignArgs, VerifyArgs, WebAction, WebArgs,
+    SignArgs, UpgradeArgs, VerifyArgs, WebAction, WebArgs,
 };
 pub use network::{NetworkAction, NetworkArgs};
 pub use oci::{CniConfigArgs, CreateArgs, DeleteArgs, KillArgs, SpecArgs, StartArgs, StateArgs};
@@ -265,6 +265,10 @@ pub enum Commands {
 
     /// Pair and open the built-in Coral Mobile Companion PWA (`coral web qr`)
     Web(WebArgs),
+
+    /// Check for and install verified Coral releases from GitHub (`coral upgrade --check`)
+    #[command(visible_alias = "self-update")]
+    Upgrade(UpgradeArgs),
 
     /// Render deployment artifacts for a container (`coral generate systemd`)
     Generate(GenerateArgs),

@@ -22,6 +22,7 @@ tokio-stream = "0.1"
 tonic = "0.12"
 coral-api = { path = "../../coral_repo/api" }
 anyhow = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 shell-words = "1"
 
 [profile.release]

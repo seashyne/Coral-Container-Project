@@ -260,4 +260,6 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.de, {
   "modal.runLandlock": "Linux Landlock LSM erzwingen",
   "modal.runReadOnly": "Schreibgeschütztes Root-FS (--read-only)",
   "settings.authToken": "Bearer-Authentifizierungstoken (optional)",
+  "settings.btnCheckUpdates": "Nach Updates suchen",
+  "settings.btnDownloadUpdate": "Update herunterladen",
 });

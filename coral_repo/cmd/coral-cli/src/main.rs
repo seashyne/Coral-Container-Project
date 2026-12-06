@@ -14,6 +14,7 @@ mod progress_bar;
 mod qr;
 mod run_resolve;
 mod units;
+mod upgrade;
 
 use args::Cli;
 use clap::Parser;

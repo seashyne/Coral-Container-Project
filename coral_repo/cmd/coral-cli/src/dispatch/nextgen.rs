@@ -301,3 +301,12 @@ pub(crate) fn web(_ctx: &Ctx, args: crate::args::WebArgs) -> Result<ExitCode> {
         }
     }
 }
+
+pub(crate) fn upgrade(_ctx: &Ctx, args: crate::args::UpgradeArgs) -> Result<ExitCode> {
+    run_async(crate::upgrade::cmd_upgrade(
+        args.check,
+        args.version,
+        args.force,
+        args.json,
+    ))
+}

@@ -282,6 +282,8 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.th, {
 
   "settings.aboutBrand": "Coral Desktop",
   "settings.aboutDesc": "โปรแกรมจัดการคอนเทนเนอร์และ VM ความเร็วสูง เขียนด้วยภาษา Rust",
+  "settings.btnCheckUpdates": "ตรวจสอบอัปเดต",
+  "settings.btnDownloadUpdate": "ดาวน์โหลดเวอร์ชันใหม่",
   "settings.aboutCredit": "รูปแบบหน้าต่างได้รับแรงบันดาลใจจาก Kiri (Apache-2.0) โดย Coral เป็นโปรเจกต์อิสระ ไม่ได้ใช้ชื่อหรือโลโก้ของ Kiri",
 
 });

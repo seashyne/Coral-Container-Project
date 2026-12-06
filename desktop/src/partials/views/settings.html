@@ -189,7 +189,13 @@
             <div class="spec-chips-row">
               <span class="spec-chip">Version <b>v2.10.0</b></span>
               <span class="spec-chip">License <b>Apache-2.0</b></span>
+              <span id="update-status-chip" class="spec-chip" hidden></span>
             </div>
+            <div class="form-row mt-md">
+              <button id="check-updates-btn" type="button" class="btn" data-i18n="settings.btnCheckUpdates">Check for Updates</button>
+              <button id="download-update-btn" type="button" class="btn primary" hidden data-i18n="settings.btnDownloadUpdate">Download Update</button>
+            </div>
+            <p class="hint mt-sm">CLI: <code>coral upgrade --check</code> / <code>coral upgrade</code> (SHA-256 verified)</p>
           </div>
         </div>
       </div>

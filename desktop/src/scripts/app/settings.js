@@ -13,3 +13,5 @@ $("settings-conn-btn").addEventListener("click", () =>
 );
 $("set-mode")?.addEventListener("change", updateModeHint);
 $("set-compact-rail")?.addEventListener("change", toggleRail);
+$("check-updates-btn")?.addEventListener("click", () => checkForUpdates(false));
+$("download-update-btn")?.addEventListener("click", openLatestUpdateDownload);

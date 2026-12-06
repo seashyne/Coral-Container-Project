@@ -64,3 +64,45 @@ async function saveSettings(andConnect) {
     if (andConnect) await connect();
   });
 }
+
+let latestUpdateUrl = "";
+
+async function checkForUpdates(silent) {
+  const btn = $("check-updates-btn");
+  const chip = $("update-status-chip");
+  const dlBtn = $("download-update-btn");
+  if (btn) btn.disabled = true;
+  try {
+    const info = await invoke("check_for_updates");
+    latestUpdateUrl = info.downloadUrl || info.releaseUrl || "";
+    if (info.updateAvailable) {
+      if (chip) {
+        chip.textContent = `Update available: v${info.latestVersion}`;
+        chip.hidden = false;
+      }
+      if (dlBtn) {
+        dlBtn.textContent = `${t("settings.btnDownloadUpdate")} (v${info.latestVersion})`;
+        dlBtn.hidden = false;
+      }
+      toast(`Coral v${info.latestVersion} is available!`);
+    } else {
+      if (chip) {
+        chip.textContent = `Up to date (v${info.currentVersion})`;
+        chip.hidden = false;
+      }
+      if (dlBtn) dlBtn.hidden = true;
+      if (!silent) toast(`Coral Desktop v${info.currentVersion} is up to date.`);
+    }
+  } catch (err) {
+    if (!silent) toast(`Update check failed: ${err}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function openLatestUpdateDownload() {
+  if (!latestUpdateUrl) return;
+  await guard(async () => {
+    await invoke("open_external_url", { url: latestUpdateUrl });
+  });
+}

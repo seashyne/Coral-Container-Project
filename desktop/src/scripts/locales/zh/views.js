@@ -260,4 +260,6 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.zh, {
   "modal.runLandlock": "启用 Linux Landlock LSM",
   "modal.runReadOnly": "只读根文件系统 (--read-only)",
   "settings.authToken": "Bearer 认证令牌 (可选)",
+  "settings.btnCheckUpdates": "检查更新",
+  "settings.btnDownloadUpdate": "下载更新",
 });

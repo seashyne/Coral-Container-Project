@@ -260,4 +260,6 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.vi, {
   "modal.runLandlock": "Bật Linux Landlock LSM",
   "modal.runReadOnly": "Hệ thống tệp gốc chỉ đọc (--read-only)",
   "settings.authToken": "Mã xác thực Bearer (tùy chọn)",
+  "settings.btnCheckUpdates": "Kiểm tra cập nhật",
+  "settings.btnDownloadUpdate": "Tải bản cập nhật",
 });

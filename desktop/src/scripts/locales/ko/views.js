@@ -260,4 +260,6 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.ko, {
   "modal.runLandlock": "Linux Landlock LSM 적용",
   "modal.runReadOnly": "읽기 전용 루트 파일시스템 (--read-only)",
   "settings.authToken": "Bearer 인증 토큰 (선택)",
+  "settings.btnCheckUpdates": "업데이트 확인",
+  "settings.btnDownloadUpdate": "업데이트 다운로드",
 });
