@@ -2,7 +2,7 @@
   <img src="docs/assets/coral-icon.png" alt="Coral Container Project Logo" width="88" />
 </p>
 
-<h1 align="center">Coral Container Project (<code>v2.11.0</code>)</h1>
+<h1 align="center">Coral Container Project (<code>v2.11.1</code>)</h1>
 
 **Coral** is a next-generation, memory-safe container runtime written in **Rust (Edition 2024)** — uniting a rootless-first **OCI v1.0.2** Linux container engine (with Multi-UID `subuid`/`subgid`, `--device`, and `--gpus`), **Kubernetes CRI v1 gRPC** daemon + **Docker Engine REST API (`docker.sock`) compatibility shim**, **Embedded UDP DNS**, **BuildKit-style Dockerfile** (`RUN <<EOF`, `--mount=type=cache|secret`), **Shared Content-Addressable Layer Cache + Parallel Pull**, **WASI Serverless HTTP WebAssembly** runtime (`coral-wasm`), pure-Rust Linux **`/dev/kvm` Separate-Kernel MicroVM with VirtIO-Blk & VirtIO-Net** (`coral-vmm`, Zero QEMU/Firecracker), **Prometheus `/metrics`**, **Ed25519 Image Signing + SPDX 2.3 SBOM**, multi-arch **x86_64 & ARM64**, and the redesigned **Coral Desktop** GUI (Linux / Windows / macOS `.dmg`).
 
@@ -16,14 +16,14 @@
 
 ---
 
-## Highlights (`v2.11.0`)
+## Highlights (`v2.11.1`)
 
-- **Daemonless Mode (Podman Parity), Docker-Parity Ports, Embedded DNS & Verified Self-Update (`v2.11.0`)**: Run containers and multi-service Compose stacks without a daemon (`coral run -d --local`, `coral compose --local up/down`, `coral generate systemd --local`), publish port ranges (`8000-8010:8000-8010`), ephemeral ports (`-p 0:80`, `-P`), IPv6 `[::]`, and `coral port`, resolve custom-network service names via per-network embedded DNS, and keep Coral up to date with SHA-256 verified **`coral upgrade`** (`coral self-update`) + **Check for Updates** in Coral Desktop.
+- **Daemonless Mode (Podman Parity), Docker-Parity Ports, Embedded DNS & Verified Self-Update (`v2.11.1`)**: Run containers and multi-service Compose stacks without a daemon (`coral run -d --local`, `coral compose --local up/down`, `coral generate systemd --local`), publish port ranges (`8000-8010:8000-8010`), ephemeral ports (`-p 0:80`, `-P`), IPv6 `[::]`, and `coral port`, resolve custom-network service names via per-network embedded DNS, and keep Coral up to date with SHA-256 verified **`coral upgrade`** (`coral self-update`) + **Check for Updates** in Coral Desktop.
 - **Built-in Coral Mobile Companion PWA + Terminal QR Pairing + Crash Alerts (`v2.10.0`)**: Launch `coral-daemon --web-listen 0.0.0.0:9090 --auth-token <secret>` and scan `coral web qr` from iOS Safari or Android Chrome (*Add to Home Screen*) to monitor KPIs, start/stop/restart/pause containers, inspect live logs, run CIS Audits & OSV.dev CVE scans, and receive Discord/Slack/ntfy crash alerts via `--alert-webhook`. See [BUSINESS_MODEL.md](coral_repo/docs/BUSINESS_MODEL.md) for the Open-Core platform strategy.
 - **Enterprise Security Hardening Pack (`v2.9.0`–`v2.9.1`)**: Upgrades default Seccomp-BPF to a **Default-Deny OCI Syscall Allowlist (~290 syscalls, `x86_64` & `aarch64`)** + custom `--security-opt seccomp=/path.json`, enforces OCI **`maskedPaths` & `readonlyPaths`** (`/proc/kcore`, `/proc/keys`, `/sys/firmware`, `/proc/sys`, etc.), adds per-container **`--cap-drop ALL` / `--cap-add <CAP>` / `--read-only`** (also in `coral compose`), pure-Rust **Rootless Linux Landlock LSM** (`--security-opt landlock=enforce`), `0600` rootless daemon sockets, universal gRPC Bearer Token auth (`--auth-token` / `CORAL_AUTH_TOKEN`), and a live **CIS Security Audit** (`coral security audit` + Coral Desktop button).
 - **Built-in CVE Vulnerability Scanner (`coral scan`)**: Extracts OS packages via SPDX SBOM (Alpine APK / Debian/Ubuntu DPKG) and queries **OSV.dev Batch API** with `--json`, `--offline`, and CI exit-gate `--fail-on critical|high|medium|low` — integrated into CLI, daemon, and Coral Desktop.
 - **Rootless L2/L3 Virtual Switch (`10.89.x.0/24`) + Outbound NAT + Upstream & Round-Robin DNS (`10.89.x.1:53`)**: Pure-Rust `RootlessVSwitch` connects isolated `CLONE_NEWUSER | CLONE_NEWNET` containers on private `10.89.x.Y` IPs without root or `-p`, with a built-in `10.89.x.1` gateway answering ARP, ICMP Echo, userspace UDP/TCP outbound NAT, multi-IP round-robin DNS for `--scale` replicas, and upstream DNS forwarding.
-- **Observability CLI & Native Coral Desktop `v2.11.0` Modals**: Adds `coral top <ctr>` (+ `GET /containers/{id}/top`), `coral wait <ctr>`, and `coral stats --all`, plus accessible native `<dialog>` modals (EN/TH) for Rename, Live Update Limits, Live Processes (`top`), and one-click CVE Scanning in Coral Desktop.
+- **Observability CLI & Native Coral Desktop `v2.11.1` Modals**: Adds `coral top <ctr>` (+ `GET /containers/{id}/top`), `coral wait <ctr>`, and `coral stats --all`, plus accessible native `<dialog>` modals (EN/TH) for Rename, Live Update Limits, Live Processes (`top`), and one-click CVE Scanning in Coral Desktop.
 - **Streaming `docker.sock` Engine API (`Upgrade: tcp` Hijack, Chunked Logs/Events, `/archive`, `/build`)**: Full HTTP/1.1 `101 UPGRADED` hijack for `/exec/{id}/start`, chunked live `logs?follow=1` & broadcast `/events`, `PUT/GET /containers/{id}/archive` tar copy (Testcontainers), `POST /build` tar build API, plus `/pause`, `/unpause`, `/rename`, `/update`, and `/top`.
 - **BuildKit & Buildx Pro (`.dockerignore`, Parallel DAG, Multi-Arch OCI Index Push, `bind`/`ssh` Mounts)**: Filters `COPY` & build cache hashes via `.dockerignore`, supports `RUN --mount=type=cache|secret|tmpfs|bind|ssh`, `--cache-from`, parallel multi-stage topological waves, and multi-arch `--platform linux/amd64,linux/arm64 --push` OCI Image Index publishing.
 - **Docker Compose v2 Parity, Zero-Copy Layer Store & NVIDIA CDI/`.so` Injection**: Adds `secrets:`, `configs:`, `include:`, `deploy.replicas`/`--scale`, `coral compose watch`, `coral pause`/`unpause`/`rename`/`update`, `coral machine`, zero-copy `.layers/sha256/` hardlink + multi-lowerdir OverlayFS, and CNCF CDI + host NVIDIA `.so`/`nvidia-smi` mounts.
@@ -176,12 +176,12 @@ curl -fsSL https://seashyne.github.io/Coral-Container-Project/install.sh | bash
 
 ### Debian / Ubuntu `.deb`
 
-Download the package matching your architecture — `coral-runtime_2.11.0_amd64.deb` (x86_64) or
-`coral-runtime_2.11.0_arm64.deb` (arm64) — and the `Coral Desktop` installer from
+Download the package matching your architecture — `coral-runtime_2.11.1_amd64.deb` (x86_64) or
+`coral-runtime_2.11.1_arm64.deb` (arm64) — and the `Coral Desktop` installer from
 [Releases](https://github.com/seashyne/Coral-Container-Project/releases/latest), then run:
 
 ```bash
-sudo dpkg -i coral-runtime_2.11.0_amd64.deb    # or ..._arm64.deb
+sudo dpkg -i coral-runtime_2.11.1_amd64.deb    # or ..._arm64.deb
 systemctl --user enable --now coral-daemon.service
 coral version
 ```

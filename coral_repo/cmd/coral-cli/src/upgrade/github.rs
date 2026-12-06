@@ -73,9 +73,10 @@ pub fn lookup_sha256(sums_text: &str, filename: &str) -> Option<String> {
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
-        let mut parts = trimmed.split_whitespace();
-        let digest = parts.next()?;
-        let target = parts.next()?.trim_start_matches('*');
+        let Some((digest, rest)) = trimmed.split_once(char::is_whitespace) else {
+            continue;
+        };
+        let target = rest.trim_start().trim_start_matches('*');
         let basename = target.rsplit('/').next().unwrap_or(target);
         if basename == filename && digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Some(digest.to_ascii_lowercase());
@@ -177,7 +178,8 @@ mod tests {
     #[test]
     fn parses_sha256sums_and_selects_arch_assets() {
         let sums = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  coral-v2.11.0-linux-x86_64.tar.gz\n\
-                    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb *coral-runtime_2.11.0_arm64.deb\n";
+                    bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb *coral-runtime_2.11.0_arm64.deb\n\
+                    cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc  Coral Desktop_2.11.0_amd64.deb\n";
         assert_eq!(
             lookup_sha256(sums, "coral-v2.11.0-linux-x86_64.tar.gz").as_deref(),
             Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
@@ -185,6 +187,10 @@ mod tests {
         assert_eq!(
             lookup_sha256(sums, "coral-runtime_2.11.0_arm64.deb").as_deref(),
             Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+        );
+        assert_eq!(
+            lookup_sha256(sums, "Coral Desktop_2.11.0_amd64.deb").as_deref(),
+            Some("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc")
         );
         assert_eq!(lookup_sha256(sums, "missing.tar.gz"), None);
 

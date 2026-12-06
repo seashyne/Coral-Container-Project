@@ -145,10 +145,16 @@ pub async fn perform_upgrade(sel: &ReleaseSelection) -> Result<()> {
             let dest = cache_dir.join(deb_name);
             eprintln!("Downloading verified Debian package {deb_name}...");
             let digest = download_and_hash(deb_url, &dest).await?;
-            verify_release_checksum(sel.checksums_url.as_deref(), deb_name, &digest).await?;
+            if let Err(err) =
+                verify_release_checksum(sel.checksums_url.as_deref(), deb_name, &digest).await
+            {
+                let _ = fs::remove_file(&dest);
+                return Err(err);
+            }
             println!("Verified SHA-256 ({digest}) -> {}", dest.display());
             println!("`{}` is owned by root (dpkg package). Install with:", exe.display());
             println!("  sudo dpkg -i '{}' && systemctl --user restart coral-daemon", dest.display());
+            warn_shadowed_coral_binaries(&exe);
             return Ok(());
         }
         bail!(
@@ -187,7 +193,42 @@ pub async fn perform_upgrade(sel: &ReleaseSelection) -> Result<()> {
         println!("Restarted systemd --user coral-daemon service.");
     }
     println!("Coral upgraded to v{} (SHA-256 verified).", sel.latest_version);
+    warn_shadowed_coral_binaries(&exe);
     Ok(())
+}
+
+/// Finds other executable `coral` binaries in `path_env` whose canonical path differs from `current_exe`.
+pub fn find_shadowed_coral_binaries(current_exe: &Path, path_env: &str) -> Vec<PathBuf> {
+    let canonical_self = fs::canonicalize(current_exe).unwrap_or_else(|_| current_exe.to_path_buf());
+    let mut shadows = Vec::new();
+    for dir in std::env::split_paths(path_env) {
+        let candidate = dir.join("coral");
+        if !candidate.is_file() {
+            continue;
+        }
+        let canonical = fs::canonicalize(&candidate).unwrap_or_else(|_| candidate.clone());
+        if canonical != canonical_self && !shadows.contains(&canonical) {
+            shadows.push(canonical);
+        }
+    }
+    shadows
+}
+
+fn warn_shadowed_coral_binaries(current_exe: &Path) {
+    let Ok(path_env) = std::env::var("PATH") else {
+        return;
+    };
+    let shadows = find_shadowed_coral_binaries(current_exe, &path_env);
+    if !shadows.is_empty() {
+        eprintln!(
+            "Warning: found other `coral` binaries in PATH that may shadow `{}`:",
+            current_exe.display()
+        );
+        for s in shadows {
+            eprintln!("  - {}", s.display());
+        }
+        eprintln!("Remove stale copies or run `hash -r` if `coral --version` shows an older build.");
+    }
 }
 
 fn default_update_cache_dir() -> PathBuf {
@@ -268,5 +309,22 @@ mod tests {
             fs::read(bin_dir.join("coral")).unwrap(),
             b"#!/bin/sh\necho new-coral\n"
         );
+    }
+
+    #[test]
+    fn detects_shadowed_coral_binaries_in_path() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir_a = tmp.path().join("local");
+        let dir_b = tmp.path().join("usr");
+        fs::create_dir_all(&dir_a).unwrap();
+        fs::create_dir_all(&dir_b).unwrap();
+        let shadow = dir_a.join("coral");
+        let active = dir_b.join("coral");
+        fs::write(&shadow, b"old").unwrap();
+        fs::write(&active, b"new").unwrap();
+
+        let path_env = format!("{}:{}", dir_a.display(), dir_b.display());
+        let found = find_shadowed_coral_binaries(&active, &path_env);
+        assert_eq!(found, vec![fs::canonicalize(&shadow).unwrap()]);
     }
 }
