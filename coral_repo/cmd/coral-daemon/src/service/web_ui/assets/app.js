@@ -269,7 +269,7 @@ async function init() {
   try {
     const health = await fetch("/api/health").then((r) => r.json());
     state.authRequired = Boolean(health.authRequired);
-    $("host-sub").textContent = `Coral v${health.version || "2.11.1"}`;
+    $("host-sub").textContent = `Coral v${health.version || "2.11.2"}`;
     if (state.authRequired && !state.token) {
       showAuthGate("");
       return;

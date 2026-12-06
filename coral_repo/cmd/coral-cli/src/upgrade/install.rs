@@ -100,6 +100,9 @@ pub fn install_tarball_atomically(tarball_path: &Path, target_bin_dir: &Path) ->
 
     for entry in archive.entries().context("read release tarball entries")? {
         let mut entry = entry.context("read tarball entry")?;
+        if !entry.header().entry_type().is_file() {
+            continue;
+        }
         let fname = {
             let path = entry.path().context("tarball entry path")?;
             let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -293,12 +296,21 @@ mod tests {
             let f = File::create(&tar_path).unwrap();
             let gz = GzEncoder::new(f, Compression::fast());
             let mut tar = tar::Builder::new(gz);
+            // Mirror CI release tarballs which include a top-level `coral/` directory entry.
+            let mut dir_hdr = tar::Header::new_gnu();
+            dir_hdr.set_entry_type(tar::EntryType::Directory);
+            dir_hdr.set_size(0);
+            dir_hdr.set_mode(0o755);
+            dir_hdr.set_cksum();
+            tar.append_data(&mut dir_hdr, "coral/", std::io::empty())
+                .unwrap();
+
             let payload = b"#!/bin/sh\necho new-coral\n";
             let mut hdr = tar::Header::new_gnu();
             hdr.set_size(payload.len() as u64);
             hdr.set_mode(0o755);
             hdr.set_cksum();
-            tar.append_data(&mut hdr, "coral-v2.11.0/coral", &payload[..])
+            tar.append_data(&mut hdr, "coral/coral", &payload[..])
                 .unwrap();
             tar.finish().unwrap();
         }
