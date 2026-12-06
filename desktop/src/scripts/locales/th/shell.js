@@ -33,6 +33,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.th, {
   "nav.pods": "พ็อด",
   "nav.application": "แอปพลิเคชัน",
   "nav.settings": "ตั้งค่า",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "ทางลัด",
+  "nav.qaRun": "รันคอนเทนเนอร์",
+  "nav.qaCompose": "สแต็ก Compose",
+  "nav.qaPull": "ดึงอิมเมจ",
+  "nav.qaPrune": "คืนพื้นที่ดิสก์",
+
+  // Sidebar Storage Card
+  "nav.storage": "พื้นที่จัดเก็บ",
+  "nav.storageImages": "อิมเมจ",
+  "nav.storageContainers": "คอนเทนเนอร์",
+  "nav.storageVolumes": "โวลุ่ม",
+  "nav.storageCache": "แคช",
+
+  // Relative time (compact table cells)
+  "time.justNow": "เมื่อครู่",
+  "time.minutesAgo": "{n} นาทีที่แล้ว",
+  "time.hoursAgo": "{n} ชั่วโมงที่แล้ว",
+  "time.daysAgo": "{n} วันที่แล้ว",
   "engine.running": "เอ็นจินทำงานอยู่",
   "engine.stopped": "เอ็นจินหยุดอยู่",
   "engine.connecting": "กำลังเชื่อมต่อ…",
@@ -52,11 +72,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.th, {
   "status.summary": "ทำงานอยู่ {running} · {images} อิมเมจ",
 
   // Search Placeholders
-  "search.containers": "ค้นหาคอนเทนเนอร์, สแต็ก, อิมเมจ…",
-  "search.images": "ค้นหาอิมเมจในเครื่องและแค็ตตาล็อก…",
-  "search.volumes": "ค้นหาโวลุ่มและพาธ…",
-  "search.nextgen": "กรองพรีเซ็ตและเครื่องมือ…",
-  "search.pods": "ค้นหา CRI Pod Sandboxes…",
+  "search.containers": "ค้นหาคอนเทนเนอร์ & สแต็ก…",
+  "search.images": "ค้นหาอิมเมจ…",
+  "search.volumes": "ค้นหาโวลุ่ม…",
+  "search.nextgen": "กรองพรีเซ็ต…",
+  "search.pods": "ค้นหา Pod…",
   "search.default": "ค้นหา…",
 
   // Common Actions & States

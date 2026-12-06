@@ -56,6 +56,34 @@ td.actions {
   inline-size: 1%;
 }
 
+/* Sticky action column — row controls stay reachable without horizontal scrolling */
+.responsive-table-wrap th.actions,
+.responsive-table-wrap td.actions {
+  position: sticky;
+  inset-inline-end: 0;
+  background: var(--panel);
+  box-shadow: inset 1px 0 0 var(--line);
+}
+
+.responsive-table-wrap th.actions {
+  background: var(--raised);
+}
+
+.responsive-table-wrap tr.row:hover td.actions {
+  background: var(--row-hover);
+}
+
+.responsive-table-wrap tr.row.chosen td.actions {
+  background: var(--accent-soft-bg);
+}
+
+.responsive-table-wrap tr.group td.actions {
+  background: var(--table-group-bg);
+}
+
+/* Long image references must not push the table wider than the viewport
+   (cell-level rules live in components/table-cells.css) */
+
 .acts-row {
   display: flex;
   align-items: center;
@@ -148,7 +176,7 @@ tr.row.chosen td.ck {
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-inline-size: 260px;
+  max-inline-size: 170px;
 }
 
 .nm:hover {
@@ -166,7 +194,7 @@ tr.row.chosen td.ck {
   text-align: start;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-inline-size: 280px;
+  max-inline-size: 170px;
   display: block;
 }
 
@@ -190,7 +218,7 @@ tr.row.chosen td.ck {
   font-size: var(--fs);
   overflow: hidden;
   text-overflow: ellipsis;
-  max-inline-size: 260px;
+  max-inline-size: 200px;
 }
 
 /* Compose Group + Member Tree */
@@ -310,51 +338,44 @@ tr.member td.ck + td {
   text-overflow: ellipsis;
 }
 
-@container (width < 580px) {
-  .responsive-table-wrap table,
-  .responsive-table-wrap thead,
-  .responsive-table-wrap tbody,
-  .responsive-table-wrap tr,
-  .responsive-table-wrap th,
-  .responsive-table-wrap td {
-    display: block;
-  }
-
-  .responsive-table-wrap thead {
+/* ---------- Table width tiers ----------
+   1. wrap ≥ 1060px        : full table with every column
+   2. wrap 800–1060px      : the secondary "created" column is hidden
+   3. wrap 700–800px       : compact columns (names, image, chips)
+   4. wrap < 700px         : stacked cards (one field per line)
+   Every tier fits its container — no horizontal scrolling at any width. */
+@container (width < 1060px) {
+  /* "created" is secondary information — the detail drawer keeps the full stamp */
+  .responsive-table-wrap .col-created {
     display: none;
   }
+}
 
-  .responsive-table-wrap tr {
-    padding: 10px 12px;
-    border-block-end: 1px solid var(--line);
+@container (width < 800px) {
+  .responsive-table-wrap table.dense .nm-btn,
+  .responsive-table-wrap table.dense .nm {
+    max-inline-size: 112px;
   }
 
-  .responsive-table-wrap tr:last-child {
-    border-block-end: none;
+  .responsive-table-wrap table.dense td.img-cell .trunc {
+    max-inline-size: 76px;
   }
 
-  .responsive-table-wrap td {
-    border: none;
-    padding: 4px 0;
-    white-space: normal;
-    text-align: start;
+  .responsive-table-wrap table.dense td.state-cell {
+    max-inline-size: 112px;
   }
 
-  .responsive-table-wrap td[data-label]::before {
-    content: attr(data-label) ": ";
-    color: var(--faint);
-    font-size: var(--fs-small);
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+  .responsive-table-wrap table.dense td.ports-cell {
+    max-inline-size: 88px;
   }
 
-  .responsive-table-wrap td.actions {
-    inline-size: auto;
-    padding-block-start: 8px;
+  /* Smaller row controls keep the action column narrow */
+  .responsive-table-wrap .btn.ic {
+    inline-size: 24px;
+    block-size: 24px;
   }
 
   .responsive-table-wrap .acts-row {
-    justify-content: flex-start;
+    gap: 2px;
   }
 }

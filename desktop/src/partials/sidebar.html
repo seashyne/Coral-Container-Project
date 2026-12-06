@@ -36,6 +36,27 @@
       </button>
     </nav>
 
+    <!-- Quick actions -->
+    <div class="navlabel" data-i18n="nav.quickActions">Quick Actions</div>
+    <div class="quick-actions">
+      <button type="button" class="qa-btn" data-qa="run">
+        <span class="qa-ic" data-icon="plus" aria-hidden="true"></span>
+        <span class="lbl" data-i18n="nav.qaRun">Run container</span>
+      </button>
+      <button type="button" class="qa-btn" data-qa="compose">
+        <span class="qa-ic" data-icon="layers" aria-hidden="true"></span>
+        <span class="lbl" data-i18n="nav.qaCompose">Compose stack</span>
+      </button>
+      <button type="button" class="qa-btn" data-qa="pull">
+        <span class="qa-ic" data-icon="image" aria-hidden="true"></span>
+        <span class="lbl" data-i18n="nav.qaPull">Pull image</span>
+      </button>
+      <button type="button" class="qa-btn" data-qa="prune">
+        <span class="qa-ic" data-icon="trash" aria-hidden="true"></span>
+        <span class="lbl" data-i18n="nav.qaPrune">Reclaim disk</span>
+      </button>
+    </div>
+
     <!-- Engine status card -->
     <div class="vm" id="vm-card">
       <div class="vm-head">
@@ -47,4 +68,19 @@
       <div class="vm-sub" id="vm-sub" data-i18n="engine.clickConnect">Click Connect to start</div>
       <button id="vm-btn" type="button" class="btn primary full" data-i18n="engine.connect">Connect</button>
     </div>
+
+    <!-- Storage overview -->
+    <section id="side-storage" class="side-card" hidden>
+      <div class="side-card-head">
+        <span class="sc-label" data-i18n="nav.storage">Storage</span>
+        <span id="side-storage-total" class="sc-total mono">—</span>
+      </div>
+      <div class="sc-meter" id="side-storage-meter" role="img" aria-label="Storage usage">
+        <span class="sc-seg sc-images"></span>
+        <span class="sc-seg sc-containers"></span>
+        <span class="sc-seg sc-volumes"></span>
+        <span class="sc-seg sc-cache"></span>
+      </div>
+      <ul class="sc-legend" id="side-storage-legend"></ul>
+    </section>
   </aside>

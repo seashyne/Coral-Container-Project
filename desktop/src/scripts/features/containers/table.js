@@ -166,14 +166,14 @@ function containerRowHtml(c, treeInfo = null) {
           ${treePrefix}
           <span class="tile cmp">${esc(mono)}</span>
           <div>
-            <button type="button" class="nm-btn" data-act="logs" data-id="${esc(c.id)}" title="${esc(c.id)}">${esc(c.name)}</button>
+            <button type="button" class="nm-btn" data-act="logs" data-id="${esc(c.id)}" title="${esc(c.name)} · ${esc(c.id)}">${esc(c.name)}</button>
           </div>
         </div>
       </td>
-      <td class="mono" data-label="${esc(t("containers.colImage"))}">${esc(c.image)}</td>
-      <td data-label="${esc(t("containers.colState"))}"><span class="pill ${pillClass}">${esc(tState(c.state))}</span>${healthHtml}</td>
-      <td data-label="${esc(t("containers.colPorts"))}">${portsHtml}</td>
-      <td class="muted" data-label="${esc(t("containers.colCreated"))}">${esc(fmtTime(c.createdAt))}</td>
+      <td class="mono img-cell" title="${esc(c.image)}" data-label="${esc(t("containers.colImage"))}"><span class="trunc">${esc(c.image)}</span></td>
+      <td class="state-cell" data-label="${esc(t("containers.colState"))}"><span class="pill ${pillClass}">${esc(tState(c.state))}</span>${healthHtml}</td>
+      <td class="ports-cell" data-label="${esc(t("containers.colPorts"))}">${portsHtml}</td>
+      <td class="muted col-created" title="${esc(fmtTime(c.createdAt))}" data-label="${esc(t("containers.colCreated"))}">${esc(fmtTimeShort(c.createdAt))}</td>
       <td class="actions">
         <div class="acts-row">
           ${
@@ -274,7 +274,7 @@ function renderContainersTable() {
 
   $("containers-table").innerHTML = `
     <div class="responsive-table-wrap" tabindex="0" role="region" aria-labelledby="containers-table-caption">
-      <table>
+      <table class="dense">
         <caption id="containers-table-caption" class="visually-hidden">${esc(t("containers.title"))}</caption>
         <thead>
           <tr>
@@ -287,8 +287,8 @@ function renderContainersTable() {
             <th scope="col">${esc(t("containers.colImage"))}</th>
             <th scope="col">${esc(t("containers.colState"))}</th>
             <th scope="col">${esc(t("containers.colPorts"))}</th>
-            <th scope="col">${esc(t("containers.colCreated"))}</th>
-            <th scope="col" class="r">${esc(t("containers.colActions"))}</th>
+            <th scope="col" class="col-created">${esc(t("containers.colCreated"))}</th>
+            <th scope="col" class="r actions">${esc(t("containers.colActions"))}</th>
           </tr>
         </thead>
         <tbody>${bodyHtml}</tbody>

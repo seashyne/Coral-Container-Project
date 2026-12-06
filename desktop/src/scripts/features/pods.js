@@ -59,7 +59,7 @@ function renderPodsTable() {
           </div>
         </td>
         <td data-label="${esc(t("pods.colState"))}"><span class="pill ${p.state === "ready" ? "ready" : ""}">${esc(tState(p.state))}</span></td>
-        <td class="muted" data-label="${esc(t("pods.colCreated"))}">${esc(fmtTime(p.createdAt))}</td>
+        <td class="muted col-created" title="${esc(fmtTime(p.createdAt))}" data-label="${esc(t("pods.colCreated"))}">${esc(fmtTimeShort(p.createdAt))}</td>
         <td class="actions">
           <div class="acts-row">
             ${
@@ -74,13 +74,13 @@ function renderPodsTable() {
     .join("");
   $("pods-table").innerHTML = `
     <div class="responsive-table-wrap" tabindex="0" role="region" aria-label="${esc(t("pods.title"))}">
-      <table>
+      <table class="dense">
         <thead>
           <tr>
             <th scope="col">${esc(t("pods.colPod"))}</th>
             <th scope="col">${esc(t("pods.colState"))}</th>
-            <th scope="col">${esc(t("pods.colCreated"))}</th>
-            <th scope="col" class="r">${esc(t("pods.colActions"))}</th>
+            <th scope="col" class="col-created">${esc(t("pods.colCreated"))}</th>
+            <th scope="col" class="r actions">${esc(t("pods.colActions"))}</th>
           </tr>
         </thead>
         <tbody>${body}</tbody>

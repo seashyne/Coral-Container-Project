@@ -17,3 +17,18 @@
   grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
   gap: var(--density-gap);
 }
+
+/* Status readout in a next-gen card header — same slot on every tab */
+.ng-status {
+  flex: none;
+  margin-inline-start: auto;
+  max-inline-size: 380px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--muted);
+  font: 500 var(--text-2xs) var(--mono-font);
+  text-align: end;
+  overflow-wrap: anywhere;
+}

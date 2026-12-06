@@ -4,11 +4,11 @@
 
 @media (max-width: 900px) {
   .gfind {
-    inline-size: 180px;
+    inline-size: 240px;
   }
 
   .gfind:focus-within {
-    inline-size: 240px;
+    inline-size: 340px;
   }
 
   .hright .btn.primary .hlbl {
@@ -18,6 +18,10 @@
   .form-grid,
   .modal .form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .form-grid.cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -28,6 +28,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.zh, {
   "nav.pods": "Pods",
   "nav.application": "应用",
   "nav.settings": "设置",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "快捷操作",
+  "nav.qaRun": "运行容器",
+  "nav.qaCompose": "Compose 堆栈",
+  "nav.qaPull": "拉取镜像",
+  "nav.qaPrune": "回收磁盘空间",
+
+  // Sidebar Storage Card
+  "nav.storage": "存储空间",
+  "nav.storageImages": "镜像",
+  "nav.storageContainers": "容器",
+  "nav.storageVolumes": "数据卷",
+  "nav.storageCache": "缓存",
+
+  // Relative time (compact table cells)
+  "time.justNow": "刚刚",
+  "time.minutesAgo": "{n} 分钟前",
+  "time.hoursAgo": "{n} 小时前",
+  "time.daysAgo": "{n} 天前",
   "engine.running": "引擎运行中",
   "engine.stopped": "引擎已停止",
   "engine.connecting": "正在连接…",
@@ -43,11 +63,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.zh, {
   "status.connectedMode": "已连接 · {mode}",
   "status.pulling": "正在拉取 {names}…",
   "status.summary": "{running} 个运行中 · {images} 个镜像",
-  "search.containers": "搜索容器、栈、镜像…",
-  "search.images": "搜索本地镜像与目录…",
-  "search.volumes": "搜索数据卷与挂载…",
-  "search.nextgen": "筛选预设与工具…",
-  "search.pods": "搜索 Pod 沙箱…",
+  "search.containers": "搜索容器与栈…",
+  "search.images": "搜索镜像…",
+  "search.volumes": "搜索数据卷…",
+  "search.nextgen": "筛选预设…",
+  "search.pods": "搜索 Pod…",
   "search.default": "搜索…",
   "common.cancel": "取消",
   "common.close": "关闭对话框",

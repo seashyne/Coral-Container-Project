@@ -1,6 +1,6 @@
-# คู่มือการใช้งานและพัฒนา Coral Container Runtime (`v2.10.0` Manual)
+# คู่มือการใช้งานและพัฒนา Coral Container Runtime (`v2.11.0` Manual)
 
-คู่มือนี้อธิบายขั้นตอนการติดตั้ง, การเตรียม Alpine Rootfs, การใช้งาน CLI (`coral`), การรันคอนเทนเนอร์สไตล์เดียวกับ Docker (`coral run`, `scan`, `top`, `wait`, `stats --all`, `pause`/`unpause`/`rename`/`update`), การใช้ **Coral Desktop v2.10.0**, CRI gRPC Daemon + Streaming `docker.sock` (`coral-daemon`), `coral machine`, Multi-Arch BuildKit DAG + `.dockerignore`, Rootless L2/L3 Virtual Switch + Outbound NAT + Upstream/Round-Robin Gateway DNS และ Quality Gates
+คู่มือนี้อธิบายขั้นตอนการติดตั้ง, การเตรียม Alpine Rootfs, การใช้งาน CLI (`coral`), การรันคอนเทนเนอร์สไตล์เดียวกับ Docker (`coral run`, `scan`, `top`, `wait`, `stats --all`, `pause`/`unpause`/`rename`/`update`), การใช้ **Coral Desktop v2.11.0**, CRI gRPC Daemon + Streaming `docker.sock` (`coral-daemon`), `coral machine`, Multi-Arch BuildKit DAG + `.dockerignore`, Rootless L2/L3 Virtual Switch + Outbound NAT + Upstream/Round-Robin Gateway DNS และ Quality Gates
 
 ![Visual Quick Guide — Coral v2.3.0](../../docs/assets/coral-usage-guide.png)
 
@@ -484,9 +484,9 @@ services:
     aliases: [trainer-alias]
 ```
 
-### 7.6 Enterprise Security Hardening (`v2.10.0`)
+### 7.6 Enterprise Security Hardening (`v2.11.0`)
 
-ตั้งแต่ `v2.10.0` Coral ยกระดับการป้องกันระดับเคอร์เนลและ Daemon ให้เทียบเท่ามาตรฐาน OCI / CIS Benchmark:
+ตั้งแต่ `v2.11.0` Coral ยกระดับการป้องกันระดับเคอร์เนลและ Daemon ให้เทียบเท่ามาตรฐาน OCI / CIS Benchmark:
 
 - **Default-Deny Seccomp-BPF Allowlist**: อนุญาตเฉพาะ ~290 syscall ที่ปลอดภัยตามโปรไฟล์ OCI (`x86_64` & `aarch64`) บล็อก syscall อันตรายและ syscall อนาคตที่ไม่รู้จักด้วย `EPERM` พร้อมรองรับ `--security-opt seccomp=/path/to/profile.json` และ `--security-opt seccomp=unconfined`
 - **OCI `maskedPaths` & `readonlyPaths`**: ปิดบัง `/proc/kcore`, `/proc/keys`, `/proc/acpi`, `/proc/timer_list`, `/sys/firmware`, `/sys/devices/virtual/powercap` และรีเมาต์ `/proc/bus`, `/proc/fs`, `/proc/irq`, `/proc/sys`, `/proc/sysrq-trigger` แบบ read-only อัตโนมัติในทุกคอนเทนเนอร์ที่ไม่ใช่ `--privileged`
@@ -638,3 +638,26 @@ sudo ufw allow 7777:7779/udp
 
 ตรวจฝั่งเครื่องก่อนเปิด firewall ด้วย `ss -lunp | grep <port>` ว่า forwarder ฟังบน
 `0.0.0.0` จริง
+
+### 8.3 ชื่อ service/container บน custom network (embedded DNS)
+
+container ที่อยู่บน custom network (`--network <ชื่อ network>` หรือ compose ที่ประกาศ `networks:`)
+จะได้ `/etc/resolv.conf` ที่ชี้ไปที่ **gateway ของ network** (`10.89.x.1`) เป็น nameserver แรก
+โดยอัตโนมัติ — gateway ตอบ DNS ให้ทุกสมาชิกของ network นั้น
+
+```bash
+coral network create game-net
+coral run -d --local --name db    --network game-net redis:alpine
+coral run -d --local --name web-1 --network game-net --network-alias web nginx:alpine
+
+coral exec --local web-1 -- nslookup db.coral.local   # 10.89.1.2
+```
+
+- ชื่อที่ resolve ได้: ชื่อ container, `--network-alias`, ชื่อ service ของ compose และชื่อเต็ม
+  `<name>.coral.local` (มีชื่อสั้นด้วย)
+- สมาชิกที่เข้าภายหลัง resolve ได้ทันทีไม่ต้องรีสตาร์ท container อื่น และเมื่อ member ออก
+  ชื่อนั้นจะหายจาก DNS (NXDOMAIN) ทันที — `/etc/hosts` mesh แบบเดิมยังถูกเขียนคู่กันไว้ด้วย
+- replica ที่ใช้ชื่อเดียวกัน (เช่น `--scale web=2`) จะได้หลาย A record และสลับแบบ round-robin
+- ชื่อภายนอก (เช่น `example.com`) ถูก forward ไป upstream ของโฮสต์ต่อ; ถ้าระบุ `--dns` เอง
+  ค่านั้นจะถูกใช้แทนทั้งหมด
+- โหมด `--network host` ไม่ต้องใช้ DNS นี้ (container ใช้ `/etc/resolv.conf` ของโฮสต์ตรง ๆ)

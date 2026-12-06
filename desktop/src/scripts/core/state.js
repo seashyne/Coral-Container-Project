@@ -67,10 +67,30 @@ function toast(msg, isError = false) {
   setTimeout(() => el.remove(), isError ? 7000 : 3800);
 }
 
+function uiLocale() {
+  return typeof getLang === "function" && getLang() === "th" ? "th-TH" : undefined;
+}
+
 function fmtTime(nanos) {
   if (!nanos) return "—";
-  const locale = typeof getLang === "function" && getLang() === "th" ? "th-TH" : undefined;
-  return new Date(nanos / 1e6).toLocaleString(locale);
+  return new Date(nanos / 1e6).toLocaleString(uiLocale());
+}
+
+// Compact relative time for dense table cells (absolute time stays in the tooltip).
+function fmtTimeShort(nanos) {
+  if (!nanos) return "—";
+  const ms = Number(nanos) / 1e6;
+  if (!Number.isFinite(ms)) return "—";
+  const diff = Date.now() - ms;
+  if (diff < 0) return new Date(ms).toLocaleString(uiLocale());
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return t("time.justNow");
+  if (min < 60) return t("time.minutesAgo", { n: min });
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return t("time.hoursAgo", { n: hr });
+  const day = Math.floor(hr / 24);
+  if (day < 30) return t("time.daysAgo", { n: day });
+  return new Date(ms).toLocaleDateString(uiLocale());
 }
 
 function fmtBytes(bytes) {

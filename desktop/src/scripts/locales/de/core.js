@@ -28,6 +28,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.de, {
   "nav.pods": "Pods",
   "nav.application": "Anwendung",
   "nav.settings": "Einstellungen",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "Schnellaktionen",
+  "nav.qaRun": "Container starten",
+  "nav.qaCompose": "Compose-Stack",
+  "nav.qaPull": "Image ziehen",
+  "nav.qaPrune": "Speicher freigeben",
+
+  // Sidebar Storage Card
+  "nav.storage": "Speicher",
+  "nav.storageImages": "Images",
+  "nav.storageContainers": "Container",
+  "nav.storageVolumes": "Volumes",
+  "nav.storageCache": "Cache",
+
+  // Relative time (compact table cells)
+  "time.justNow": "gerade eben",
+  "time.minutesAgo": "vor {n} Min.",
+  "time.hoursAgo": "vor {n} Std.",
+  "time.daysAgo": "vor {n} T.",
   "engine.running": "Engine läuft",
   "engine.stopped": "Engine gestoppt",
   "engine.connecting": "Verbinde…",
@@ -43,11 +63,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.de, {
   "status.connectedMode": "Verbunden · {mode}",
   "status.pulling": "Lade {names}…",
   "status.summary": "{running} aktiv · {images} Images",
-  "search.containers": "Container, Stacks, Images suchen…",
-  "search.images": "Installierte Images & Katalog suchen…",
-  "search.volumes": "Volumes & Mounts suchen…",
-  "search.nextgen": "Vorlagen & Tools filtern…",
-  "search.pods": "Pod-Sandboxes suchen…",
+  "search.containers": "Container & Stacks suchen…",
+  "search.images": "Images suchen…",
+  "search.volumes": "Volumes suchen…",
+  "search.nextgen": "Vorlagen filtern…",
+  "search.pods": "Pods suchen…",
   "search.default": "Suchen…",
   "common.cancel": "Abbrechen",
   "common.close": "Dialog schließen",

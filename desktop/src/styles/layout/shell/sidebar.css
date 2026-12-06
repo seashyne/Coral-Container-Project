@@ -6,8 +6,9 @@ aside {
   border-inline-end: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  padding: 6px 10px 12px;
-  overflow: hidden;
+  padding: 6px 10px 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
   min-block-size: 0;
 }
 
@@ -21,7 +22,7 @@ nav {
   font-size: var(--fs);
   font-weight: 600;
   color: var(--faint);
-  padding: 10px 8px 4px;
+  padding: 7px 8px 2px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
@@ -81,37 +82,172 @@ nav .count {
   font-variant-numeric: tabular-nums;
 }
 
-body.rail aside {
-  padding-inline: 10px;
+/* Rail-mode overrides live in layout/shell/rail.css (utilities layer) */
+
+/* ---------- Quick Actions ---------- */
+.quick-actions {
+  display: grid;
+  gap: 2px;
 }
 
-body.rail .navlabel {
-  block-size: 0;
-  padding: 0;
-  margin: 9px 6px;
-  overflow: hidden;
-  border-block-start: 1px solid var(--line);
+.qa-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  inline-size: 100%;
+  block-size: 26px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 var(--fs) var(--ui-font);
+  cursor: pointer;
+  text-align: start;
 }
 
-body.rail nav button {
-  justify-content: center;
-  padding: 0;
+.qa-btn:hover {
+  background: var(--row-hover);
+  color: var(--text);
 }
 
-body.rail nav .lbl,
-body.rail nav .count {
-  display: none;
+.qa-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-body.rail .vm {
-  padding: 12px 0;
+.qa-ic {
+  flex: none;
+  display: grid;
   place-items: center;
+  color: var(--faint);
 }
 
-body.rail .vm dl,
-body.rail .vm-head span,
-body.rail .vm-sub,
-body.rail #vm-btn {
+.qa-ic > svg {
+  inline-size: 16px;
+  block-size: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.qa-btn:hover .qa-ic {
+  color: var(--accent);
+}
+
+.qa-btn .lbl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.rail .qa-btn {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+body.rail .qa-btn .lbl {
   display: none;
+}
+
+/* ---------- Sidebar Storage Card ---------- */
+.side-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  padding: var(--space-2) var(--space-2-5);
+  display: grid;
+  gap: 5px;
+  margin-block-start: auto;
+  min-inline-size: 0;
+}
+
+.side-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sc-label {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sc-total {
+  font-size: var(--fs-small);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-meter {
+  display: flex;
+  block-size: 7px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--raised);
+}
+
+.sc-seg {
+  display: block;
+  block-size: 100%;
+  min-inline-size: 2px;
+  transition: inline-size var(--duration-normal) ease;
+}
+
+.sc-images {
+  background: var(--accent);
+}
+
+.sc-containers {
+  background: var(--moss);
+}
+
+.sc-volumes {
+  background: var(--sun-text);
+}
+
+.sc-cache {
+  background: var(--faint);
+}
+
+.sc-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.sc-legend li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+.sc-dot {
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: var(--radius-pill);
+  flex: none;
+}
+
+.sc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sc-val {
+  margin-inline-start: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 

@@ -20,7 +20,7 @@
                 <h3 data-i18n="nextgen.sbxTitle">AI Agent Untrusted Code Sandbox</h3>
                 <p class="section-sub" data-i18n="nextgen.sbxSub">Isolated UserNS + Timeout + Read-only rootfs + optional bridge network</p>
               </div>
-              <span id="sbx-stats" class="section-sub mono" data-i18n="nextgen.sbxBadge">Air-gapped</span>
+              <span id="sbx-stats" class="ng-status" data-i18n="nextgen.sbxBadge">Air-gapped</span>
             </div>
 
             <div class="quick-chips mb-md">
@@ -30,7 +30,7 @@
               <button type="button" class="chip-btn" data-sbx-preset="offline" data-i18n="nextgen.presetOffline">Air-Gap Network Test</button>
             </div>
 
-            <div class="form-grid mb-md">
+            <div class="form-grid cols-3 mb-md">
               <label>
                 <span data-i18n="nextgen.baseImage">Base Image</span>
                 <input id="sbx-image" class="field mono" type="text" list="image-list" value="alpine:3.20" />
@@ -43,11 +43,12 @@
                 <span data-i18n="nextgen.ramLimitMb">RAM Limit (MB)</span>
                 <input id="sbx-mem" class="field mono" type="number" min="16" value="64" />
               </label>
-              <label class="inline-check end-align">
-                <input id="sbx-net" type="checkbox" />
-                <span data-i18n="nextgen.allowBridge">Allow bridge network</span>
-              </label>
             </div>
+
+            <label class="inline-check mb-sm">
+              <input id="sbx-net" type="checkbox" />
+              <span data-i18n="nextgen.allowBridge">Allow bridge network</span>
+            </label>
 
             <label class="field-label">
               <span data-i18n="nextgen.untrustedCmd">Untrusted Shell / Command</span>
@@ -83,7 +84,7 @@
                 <h3 data-i18n="nextgen.vmBootTitle">Boot Standalone Linux 6.6 Kernel + VirtIO</h3>
                 <p class="section-sub" data-i18n="nextgen.vmBootSub">Pure-Rust VMM • Zero QEMU • Persistent VirtIO-Blk &amp; Userspace VirtIO-Net</p>
               </div>
-              <span id="vm-boot-stats" class="section-sub mono" data-i18n="common.ready">Ready</span>
+              <span id="vm-boot-stats" class="ng-status" data-i18n="common.ready">Ready</span>
             </div>
 
             <div class="form-grid mb-md">
@@ -131,7 +132,7 @@
                 <h3 data-i18n="nextgen.wasmTitle">WebAssembly WASI Runner (coral-wasm)</h3>
                 <p class="section-sub" data-i18n="nextgen.wasmSub">Sub-millisecond cold start with deterministic CPU fuel meters.</p>
               </div>
-              <span id="wasm-stats" class="section-sub mono" data-i18n="nextgen.wasmReady">µs startup</span>
+              <span id="wasm-stats" class="ng-status" data-i18n="nextgen.wasmReady">µs startup</span>
             </div>
 
             <div class="quick-chips mb-md">
@@ -201,7 +202,7 @@
                 <h3 data-i18n="nextgen.secTitle">Supply-Chain Security (Ed25519 &amp; SPDX SBOM)</h3>
                 <p class="section-sub" data-i18n="nextgen.secSub">Cryptographic signing and software bill of materials generation.</p>
               </div>
-              <span id="sec-stats" class="section-sub mono" data-i18n="common.ready">Ready</span>
+              <span id="sec-stats" class="ng-status" data-i18n="common.ready">Ready</span>
             </div>
 
             <div class="form-grid mb-md">

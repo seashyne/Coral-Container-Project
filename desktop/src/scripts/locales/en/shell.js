@@ -33,6 +33,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.en, {
   "nav.pods": "Pods",
   "nav.application": "Application",
   "nav.settings": "Settings",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "Quick Actions",
+  "nav.qaRun": "Run container",
+  "nav.qaCompose": "Compose stack",
+  "nav.qaPull": "Pull image",
+  "nav.qaPrune": "Reclaim disk",
+
+  // Sidebar Storage Card
+  "nav.storage": "Storage",
+  "nav.storageImages": "Images",
+  "nav.storageContainers": "Containers",
+  "nav.storageVolumes": "Volumes",
+  "nav.storageCache": "Cache",
+
+  // Relative time (compact table cells)
+  "time.justNow": "just now",
+  "time.minutesAgo": "{n}m ago",
+  "time.hoursAgo": "{n}h ago",
+  "time.daysAgo": "{n}d ago",
   "engine.running": "Engine running",
   "engine.stopped": "Engine stopped",
   "engine.connecting": "Connecting…",
@@ -52,11 +72,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.en, {
   "status.summary": "{running} running · {images} images",
 
   // Search Placeholders
-  "search.containers": "Search containers, stacks, images…",
-  "search.images": "Search installed images & catalog…",
-  "search.volumes": "Search volumes & mounts…",
-  "search.nextgen": "Filter presets & tools…",
-  "search.pods": "Search pod sandboxes…",
+  "search.containers": "Search containers & stacks…",
+  "search.images": "Search images…",
+  "search.volumes": "Search volumes…",
+  "search.nextgen": "Filter presets…",
+  "search.pods": "Search pods…",
   "search.default": "Search…",
 
   // Common Actions & States

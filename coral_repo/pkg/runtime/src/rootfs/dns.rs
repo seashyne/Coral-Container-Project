@@ -6,6 +6,56 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::Path;
 
+/// Parses `nameserver` lines from a `resolv.conf` body, keeping the first three usable entries.
+///
+/// Loopback resolvers (`127.0.0.53`, `::1`, ...) are dropped: inside a container's own network
+/// namespace they point at the container itself, not at the host's stub resolver.
+pub fn parse_nameservers(content: &str) -> Vec<String> {
+    let mut servers = Vec::new();
+    for line in content.lines() {
+        let Some(rest) = line.trim().strip_prefix("nameserver") else {
+            continue;
+        };
+        let ns = rest.trim();
+        if ns.is_empty() || ns.starts_with("127.") || ns == "::1" {
+            continue;
+        }
+        servers.push(ns.to_string());
+        if servers.len() == 3 {
+            break;
+        }
+    }
+    servers
+}
+
+/// The host's non-loopback nameservers, used as a fallback after the embedded DNS server so
+/// containers keep resolving external names even if the Coral DNS responder is unavailable.
+pub fn host_nameservers() -> Vec<String> {
+    fs::read_to_string("/etc/resolv.conf")
+        .map(|content| parse_nameservers(&content))
+        .unwrap_or_default()
+}
+
+/// Nameservers for a container attached to a custom Coral network.
+///
+/// The network gateway runs the embedded DNS responder, which knows every member — including
+/// containers that joined *after* this one started — so it comes first. The host's real
+/// resolvers follow as a fallback for external names. An explicit `--dns` is left untouched.
+pub fn network_dns_servers(explicit: &[String], network: &str) -> Vec<String> {
+    if !explicit.is_empty() {
+        return explicit.to_vec();
+    }
+    let Some(rec) = coral_net::find_network(network) else {
+        return Vec::new();
+    };
+    let mut servers = Vec::new();
+    if !rec.gateway.trim().is_empty() {
+        servers.push(rec.gateway.trim().to_string());
+    }
+    servers.extend(host_nameservers());
+    servers
+}
+
 /// Returns read-only OCI bind mounts for host DNS (`/etc/resolv.conf`) and `/etc/hosts`
 /// so containers sharing the host network namespace can resolve external domains.
 pub fn host_dns_mounts() -> Vec<Mount> {
@@ -135,4 +185,22 @@ pub fn append_host_entry_in_place(bundle_dir: &Path, host: &str, ip: &str) -> st
     let mut f = OpenOptions::new().append(true).open(&hosts_file)?;
     writeln!(f, "{line}")?;
     f.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_host_nameservers_but_drops_loopback_stubs() {
+        let content = "# generated\nnameserver 127.0.0.53\nnameserver 10.0.0.1\nsearch lan\nnameserver 10.0.0.2\nnameserver 10.0.0.3\nnameserver 10.0.0.4\n";
+        // The systemd-resolved stub is useless inside a container netns, so it is skipped;
+        // only the first three real servers are kept (the glibc limit).
+        assert_eq!(
+            parse_nameservers(content),
+            vec!["10.0.0.1", "10.0.0.2", "10.0.0.3"]
+        );
+        assert!(parse_nameservers("").is_empty());
+        assert!(parse_nameservers("nameserver ::1\nnameserver 127.0.0.1\n").is_empty());
+    }
 }

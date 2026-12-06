@@ -26,6 +26,7 @@
 @import url("./components/buttons.css") layer(components);
 @import url("./components/forms.css") layer(components);
 @import url("./components/tables.css") layer(components);
+@import url("./components/table-cells.css") layer(components);
 @import url("./components/cards.css") layer(components);
 @import url("./components/badges.css") layer(components);
 @import url("./components/tabs.css") layer(components);
@@ -40,3 +41,6 @@
 @import url("./views/volumes.css") layer(views);
 @import url("./views/nextgen.css") layer(views);
 @import url("./views/settings.css") layer(views);
+
+/* 6. Rail Mode Overrides (must win over the components layer) */
+@import url("./layout/shell/rail.css") layer(utilities);

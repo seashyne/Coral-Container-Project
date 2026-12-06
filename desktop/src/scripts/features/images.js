@@ -200,7 +200,7 @@ function renderInstalledImages(rows) {
           <tr>
             <th scope="col">${esc(t("images.colImage"))}</th>
             <th scope="col" class="r">${esc(t("images.colSize"))}</th>
-            <th scope="col" class="r">${esc(t("images.colActions"))}</th>
+            <th scope="col" class="r actions">${esc(t("images.colActions"))}</th>
           </tr>
         </thead>
         <tbody>${body}</tbody>

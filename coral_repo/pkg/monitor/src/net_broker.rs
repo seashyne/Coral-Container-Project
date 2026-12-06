@@ -5,7 +5,7 @@
 //! the broker can plug their network namespace into the switch, maintain a sibling `/etc/hosts`
 //! mesh, and exit once the last member leaves.
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use coral_net::RootlessVSwitch;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -14,7 +14,7 @@ use std::net::Ipv4Addr;
 use std::os::unix::io::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Request sent by a monitor over the broker socket.
 #[derive(Debug, Serialize, Deserialize)]
@@ -130,7 +130,14 @@ pub fn serve(network: &str, containers_root: &Path) -> Result<()> {
     }
 
     let _ = std::fs::remove_file(&paths.socket);
-    let mut switch = RootlessVSwitch::start(&rec.subnet).context("start rootless vswitch")?;
+    // The switch answers `gw:53` from this registry, so containers can use the gateway as their
+    // nameserver and still see peers that joined *after* they started.
+    let dns = std::sync::Arc::new(
+        coral_net::EmbeddedDnsServer::start("127.0.0.1:0".parse().expect("static loopback addr"))
+            .context("start embedded DNS server")?,
+    );
+    let mut switch = RootlessVSwitch::start_with_dns(&rec.subnet, Some(dns.clone()))
+        .context("start rootless vswitch")?;
     let listener = UnixListener::bind(&paths.socket)
         .with_context(|| format!("bind broker socket '{}'", paths.socket.display()))?;
     listener.set_nonblocking(true)?;
@@ -151,6 +158,9 @@ pub fn serve(network: &str, containers_root: &Path) -> Result<()> {
                         Err(err) => (BrokerReply::fail(err.to_string()), false),
                     };
                 let _ = write_reply(&mut writer, &reply);
+                if reply.ok {
+                    sync_dns(&dns, &members);
+                }
                 if reply.ok && !members.is_empty() {
                     ever_had_members = true;
                 }
@@ -164,6 +174,7 @@ pub fn serve(network: &str, containers_root: &Path) -> Result<()> {
                 std::thread::sleep(Duration::from_millis(200));
                 if prune_dead_members(&mut switch, &paths, &mut members) {
                     rewrite_hosts(&members)?;
+                    sync_dns(&dns, &members);
                 }
                 if ever_had_members && members.is_empty() {
                     break;
@@ -322,6 +333,30 @@ fn rewrite_hosts(members: &BTreeMap<String, (BrokerMember, i32)>) -> Result<()> 
     Ok(())
 }
 
+/// Rebuilds the embedded DNS registry from the current membership.
+///
+/// Every member contributes its container name, its aliases and its id (the same names the
+/// `/etc/hosts` mesh publishes), and replicas sharing a name end up with several IPs, which the
+/// resolver rotates through round-robin.
+fn sync_dns(dns: &coral_net::EmbeddedDnsServer, members: &BTreeMap<String, (BrokerMember, i32)>) {
+    let mut hosts: BTreeMap<String, Vec<Ipv4Addr>> = BTreeMap::new();
+    for (member, _) in members.values() {
+        let Ok(ip) = member.ip.parse::<Ipv4Addr>() else {
+            continue;
+        };
+        for name in std::iter::once(&member.name)
+            .chain(member.aliases.iter())
+            .chain(std::iter::once(&member.id))
+        {
+            let ips = hosts.entry(name.clone()).or_default();
+            if !ips.contains(&ip) {
+                ips.push(ip);
+            }
+        }
+    }
+    dns.set_hosts(hosts);
+}
+
 fn write_in_place(path: &Path, body: &str) -> Result<()> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
@@ -333,68 +368,11 @@ fn write_in_place(path: &Path, body: &str) -> Result<()> {
     Ok(())
 }
 
-/// Ensures a broker is running for `network` and returns its socket path.
-pub fn ensure_broker(containers_root: &Path, network: &str) -> Result<PathBuf> {
-    let paths = BrokerPaths::new(containers_root, network);
-    paths.ensure()?;
-    if broker_alive(&paths) {
-        return Ok(paths.socket);
-    }
-    spawn_broker(containers_root, network)?;
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if paths.socket.exists() && broker_alive(&paths) {
-            return Ok(paths.socket);
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    bail!("network broker for '{network}' did not start within 5s")
-}
-
-fn broker_alive(paths: &BrokerPaths) -> bool {
-    let Ok(raw) = std::fs::read_to_string(&paths.pid_file) else {
-        return false;
-    };
-    let Ok(pid) = raw.trim().parse::<i32>() else {
-        return false;
-    };
-    crate::state::pid_alive(pid) && paths.socket.exists()
-}
-
-fn spawn_broker(containers_root: &Path, network: &str) -> Result<()> {
-    use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
-
-    let exe = std::env::current_exe().context("resolve coral executable")?;
-    let paths = BrokerPaths::new(containers_root, network);
-    let log = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(paths.dir.join("broker.log"))?;
-    let mut cmd = Command::new(exe);
-    cmd.arg("__net-broker")
-        .arg("--network")
-        .arg(network)
-        .arg("--root")
-        .arg(containers_root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::from(log));
-    unsafe {
-        cmd.pre_exec(|| {
-            if libc::setsid() < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        });
-    }
-    cmd.spawn().context("spawn network broker")?;
-    Ok(())
-}
-
 mod client;
+mod launch;
 
 pub use client::{attach, detach};
+pub use launch::ensure_broker;
 
 #[cfg(test)]
 mod tests;

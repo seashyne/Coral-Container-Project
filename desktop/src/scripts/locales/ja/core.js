@@ -28,6 +28,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.ja, {
   "nav.pods": "Pod",
   "nav.application": "アプリケーション",
   "nav.settings": "設定",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "クイック操作",
+  "nav.qaRun": "コンテナを実行",
+  "nav.qaCompose": "Compose スタック",
+  "nav.qaPull": "イメージを取得",
+  "nav.qaPrune": "ディスクを解放",
+
+  // Sidebar Storage Card
+  "nav.storage": "ストレージ",
+  "nav.storageImages": "イメージ",
+  "nav.storageContainers": "コンテナ",
+  "nav.storageVolumes": "ボリューム",
+  "nav.storageCache": "キャッシュ",
+
+  // Relative time (compact table cells)
+  "time.justNow": "たった今",
+  "time.minutesAgo": "{n} 分前",
+  "time.hoursAgo": "{n} 時間前",
+  "time.daysAgo": "{n} 日前",
   "engine.running": "エンジン稼働中",
   "engine.stopped": "エンジン停止中",
   "engine.connecting": "接続中…",
@@ -43,11 +63,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.ja, {
   "status.connectedMode": "接続済み · {mode}",
   "status.pulling": "{names} を取得中…",
   "status.summary": "{running} 稼働中 · {images} イメージ",
-  "search.containers": "コンテナ、スタック、イメージを検索…",
-  "search.images": "ローカルイメージとカタログを検索…",
-  "search.volumes": "ボリュームとマウントを検索…",
-  "search.nextgen": "プリセットとツールを絞り込み…",
-  "search.pods": "Pod サンドボックスを検索…",
+  "search.containers": "コンテナとスタックを検索…",
+  "search.images": "イメージを検索…",
+  "search.volumes": "ボリュームを検索…",
+  "search.nextgen": "プリセットを絞り込み…",
+  "search.pods": "Pod を検索…",
   "search.default": "検索…",
   "common.cancel": "キャンセル",
   "common.close": "ダイアログを閉じる",

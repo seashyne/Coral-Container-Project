@@ -13,7 +13,10 @@ pub use gpu_cdi::{
     discover_nvidia_driver_mounts, discover_nvidia_driver_mounts_in, is_cdi_spec,
     resolve_cdi_device, resolve_cdi_device_in,
 };
-pub use dns::{append_host_entry_in_place, host_dns_mounts, prepare_dns_and_hosts_mounts};
+pub use dns::{
+    append_host_entry_in_place, host_dns_mounts, host_nameservers, network_dns_servers,
+    parse_nameservers, prepare_dns_and_hosts_mounts,
+};
 pub use volumes::{
     default_volumes_dir, ensure_named_volume, is_valid_volume_name, list_named_volumes,
     parse_volume_spec, parse_volume_spec_in, remove_named_volume,

@@ -13,14 +13,58 @@ function renderVolumesEmpty() {
   }
 }
 
+async function loadDiskUsage() {
+  try {
+    const df = await invoke("system_df");
+    state.diskUsage = df;
+    renderDiskUsage();
+    renderSidebarStorage();
+    return df;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Compact storage breakdown that fills the sidebar next to the engine card.
+function renderSidebarStorage() {
+  const card = $("side-storage");
+  if (!card) return;
+  const df = state.diskUsage;
+  if (!state.connected || !df) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  $("side-storage-total").textContent = fmtBytes(df.totalBytes);
+
+  const parts = [
+    { cls: "sc-images", bytes: df.imagesBytes, label: t("nav.storageImages") },
+    { cls: "sc-containers", bytes: df.containersBytes, label: t("nav.storageContainers") },
+    { cls: "sc-volumes", bytes: df.volumesBytes, label: t("nav.storageVolumes") },
+    { cls: "sc-cache", bytes: df.cacheBytes, label: t("nav.storageCache") },
+  ];
+  const total = Math.max(Number(df.totalBytes) || 0, 1);
+  for (const p of parts) {
+    const seg = card.querySelector("." + p.cls);
+    if (seg) seg.style.inlineSize = Math.max(((Number(p.bytes) || 0) / total) * 100, 0) + "%";
+  }
+  $("side-storage-legend").innerHTML = parts
+    .map(
+      (p) => `
+      <li>
+        <span class="sc-dot ${p.cls}" aria-hidden="true"></span>
+        <span class="sc-name">${esc(p.label)}</span>
+        <span class="sc-val mono">${esc(fmtBytes(p.bytes))}</span>
+      </li>`,
+    )
+    .join("");
+}
+
 async function loadVolumes(quiet) {
   try {
-    const [vols, df] = await Promise.all([
-      invoke("list_volumes"),
-      invoke("system_df"),
-    ]);
+    const vols = await invoke("list_volumes");
     state.volumes = vols;
-    state.diskUsage = df;
+    const df = state.diskUsage ? state.diskUsage : await loadDiskUsage();
     const snap = JSON.stringify({ vols, df });
     if (snap !== state.lastVolumes || state.view === "volumes") {
       state.lastVolumes = snap;
@@ -124,7 +168,7 @@ function renderVolumesTable() {
             <th scope="col">${esc(t("volumes.colVolume"))}</th>
             <th scope="col">${esc(t("volumes.colSize"))}</th>
             <th scope="col">${esc(t("volumes.colUsedBy"))}</th>
-            <th scope="col" class="r">${esc(t("volumes.colActions"))}</th>
+            <th scope="col" class="r actions">${esc(t("volumes.colActions"))}</th>
           </tr>
         </thead>
         <tbody>${body}</tbody>

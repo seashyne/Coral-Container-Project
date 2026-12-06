@@ -7,7 +7,7 @@ use coral_oci::{
     LinuxCpu, LinuxMemory, LinuxNamespace, LinuxNamespaceType, LinuxPids, LinuxResources, OciSpec,
 };
 use coral_runtime::rootfs::{
-    discover_gpu_mounts_and_envs, parse_device_mount, parse_volume_spec,
+    discover_gpu_mounts_and_envs, network_dns_servers, parse_device_mount, parse_volume_spec,
     prepare_dns_and_hosts_mounts,
 };
 use std::fs;
@@ -141,6 +141,18 @@ impl CoralDaemonService {
             .get("coral.network")
             .map(String::as_str)
             .unwrap_or("host");
+        // A custom network's gateway answers DNS for every member (including containers that
+        // join later), so containers on it point at the gateway before the host resolvers.
+        let is_custom_net = !net_mode.eq_ignore_ascii_case("host")
+            && !net_mode.eq_ignore_ascii_case("none")
+            && !net_mode.eq_ignore_ascii_case("bridge")
+            && !net_mode.eq_ignore_ascii_case("isolated")
+            && coral_net::find_network(net_mode).is_some();
+        let dns_servers = if is_custom_net {
+            network_dns_servers(&custom_dns, net_mode)
+        } else {
+            custom_dns.clone()
+        };
         if net_mode.eq_ignore_ascii_case("none") {
             if let Some(spec_linux) = spec.linux.as_mut() {
                 spec_linux.namespaces.push(LinuxNamespace {
@@ -158,7 +170,7 @@ impl CoralDaemonService {
             let dns_mounts = prepare_dns_and_hosts_mounts(
                 bundle_dir,
                 spec.hostname.as_deref().unwrap_or("coral"),
-                &custom_dns,
+                &dns_servers,
                 &extra_hosts,
             )
             .map_err(|e| Status::invalid_argument(format!("prepare DNS/hosts mounts: {e}")))?;
@@ -167,7 +179,7 @@ impl CoralDaemonService {
             let dns_mounts = prepare_dns_and_hosts_mounts(
                 bundle_dir,
                 spec.hostname.as_deref().unwrap_or("coral"),
-                &custom_dns,
+                &dns_servers,
                 &extra_hosts,
             )
             .map_err(|e| Status::invalid_argument(format!("prepare DNS/hosts mounts: {e}")))?;
@@ -236,7 +248,11 @@ impl CoralDaemonService {
                     limit: res.pids_limit,
                 });
             }
-            spec_linux.resources = Some(resources);
+            // A client that sends no limits (`0` everywhere) must leave `resources` unset, so the
+            // container gets the host's full memory/cpu/pids budget instead of an empty cgroup.
+            if resources.memory.is_some() || resources.cpu.is_some() || resources.pids.is_some() {
+                spec_linux.resources = Some(resources);
+            }
         }
 
         // Enable Copy-on-Write OverlayFS isolation per container by default so shared base images stay clean.

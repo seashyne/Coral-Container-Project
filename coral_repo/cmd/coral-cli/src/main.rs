@@ -8,6 +8,7 @@ mod daemon_client;
 mod daemonless;
 mod dispatch;
 mod generate;
+mod local_commit;
 mod local_run;
 mod nextgen;
 mod progress_bar;

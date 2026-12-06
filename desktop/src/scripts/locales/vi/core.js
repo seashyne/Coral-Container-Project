@@ -28,6 +28,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.vi, {
   "nav.pods": "Pod",
   "nav.application": "Ứng dụng",
   "nav.settings": "Cài đặt",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "Thao tác nhanh",
+  "nav.qaRun": "Chạy container",
+  "nav.qaCompose": "Stack Compose",
+  "nav.qaPull": "Kéo image",
+  "nav.qaPrune": "Thu hồi dung lượng",
+
+  // Sidebar Storage Card
+  "nav.storage": "Dung lượng",
+  "nav.storageImages": "Image",
+  "nav.storageContainers": "Container",
+  "nav.storageVolumes": "Volume",
+  "nav.storageCache": "Bộ nhớ đệm",
+
+  // Relative time (compact table cells)
+  "time.justNow": "vừa xong",
+  "time.minutesAgo": "{n} phút trước",
+  "time.hoursAgo": "{n} giờ trước",
+  "time.daysAgo": "{n} ngày trước",
   "engine.running": "Engine đang chạy",
   "engine.stopped": "Engine đã dừng",
   "engine.connecting": "Đang kết nối…",
@@ -43,11 +63,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.vi, {
   "status.connectedMode": "Đã kết nối · {mode}",
   "status.pulling": "Đang tải {names}…",
   "status.summary": "{running} đang chạy · {images} image",
-  "search.containers": "Tìm container, stack, image…",
-  "search.images": "Tìm image đã cài & kho…",
-  "search.volumes": "Tìm volume & điểm gắn…",
-  "search.nextgen": "Lọc mẫu & công cụ…",
-  "search.pods": "Tìm pod sandbox…",
+  "search.containers": "Tìm container, stack…",
+  "search.images": "Tìm image…",
+  "search.volumes": "Tìm volume…",
+  "search.nextgen": "Lọc mẫu…",
+  "search.pods": "Tìm pod…",
   "search.default": "Tìm kiếm…",
   "common.cancel": "Hủy",
   "common.close": "Đóng hộp thoại",

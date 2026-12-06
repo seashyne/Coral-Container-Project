@@ -1,0 +1,83 @@
+/* ==========================================================================
+   Rail Mode Overrides — collapsed sidebar (icon-only)
+   Loaded into the utilities layer: cascade layers beat specificity, so every
+   `body.rail` override that targets a component-layer element (buttons,
+   chips) has to live in the last layer to take effect.
+   ========================================================================== */
+
+body.rail aside {
+  padding-inline: 10px;
+}
+
+body.rail .navlabel {
+  block-size: 0;
+  padding: 0;
+  margin: 9px 6px;
+  overflow: hidden;
+  border-block-start: 1px solid var(--line);
+}
+
+body.rail nav button {
+  justify-content: center;
+  padding: 0;
+}
+
+body.rail nav .lbl,
+body.rail nav .count {
+  display: none;
+}
+
+/* ---------- Quick actions become icon buttons ---------- */
+body.rail .qa-btn {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+body.rail .qa-btn .lbl {
+  display: none;
+}
+
+/* ---------- Engine card collapses to a status dot ---------- */
+body.rail .vm {
+  padding: 10px 0;
+  place-items: center;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+body.rail .vm dl,
+body.rail .vm-head,
+body.rail .vm-sub {
+  display: none;
+}
+
+body.rail #vm-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  margin-inline: auto;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+  line-height: 0;
+}
+
+body.rail #vm-btn::before {
+  content: "";
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+body.rail #vm-card.on #vm-btn::before {
+  background: var(--moss);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--moss) 25%, transparent);
+}
+
+/* ---------- Storage card does not fit the rail ---------- */
+body.rail .side-card {
+  display: none;
+}

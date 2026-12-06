@@ -85,3 +85,40 @@ fn detaching_a_member_drops_it_from_the_mesh() {
             .contains("10.89.1.3")
     );
 }
+
+#[test]
+fn sync_dns_publishes_names_aliases_ids_and_replica_ips() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dns = coral_net::EmbeddedDnsServer::start("127.0.0.1:0".parse().unwrap()).unwrap();
+    let mut members = BTreeMap::new();
+    let mut web1 = member("web-1", "10.89.1.2", tmp.path());
+    web1.name = "web".into();
+    web1.aliases = vec!["frontend".into()];
+    let mut web2 = member("web-2", "10.89.1.3", tmp.path());
+    web2.name = "web".into();
+    web2.aliases = vec!["frontend".into()];
+    members.insert("web-1".into(), (web1, 1));
+    members.insert("web-2".into(), (web2, 2));
+    members.insert(
+        "db".into(),
+        (member("db", "10.89.1.4", tmp.path()), 3),
+    );
+
+    sync_dns(&dns, &members);
+    assert_eq!(
+        dns.lookup_all("web"),
+        vec![
+            "10.89.1.2".parse::<Ipv4Addr>().unwrap(),
+            "10.89.1.3".parse::<Ipv4Addr>().unwrap()
+        ]
+    );
+    assert_eq!(dns.lookup("frontend"), Some("10.89.1.2".parse().unwrap()));
+    assert_eq!(dns.lookup("web-2.coral.local"), Some("10.89.1.3".parse().unwrap()));
+    assert_eq!(dns.lookup("db"), Some("10.89.1.4".parse().unwrap()));
+
+    // A member leaving must disappear instead of lingering until the broker exits.
+    members.remove("db");
+    sync_dns(&dns, &members);
+    assert_eq!(dns.lookup("db"), None);
+    assert_eq!(dns.lookup("localhost"), Some(Ipv4Addr::LOCALHOST));
+}

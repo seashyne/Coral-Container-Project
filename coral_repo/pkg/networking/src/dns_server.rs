@@ -102,6 +102,31 @@ impl EmbeddedDnsServer {
         }
     }
 
+    /// Replaces every registered name in one shot, keeping `localhost` and adding the
+    /// `<name>.coral.local` alias for each entry.
+    ///
+    /// The daemonless broker owns the full membership list, so rebuilding it after every
+    /// attach/detach is simpler (and cannot go stale) compared with tracking individual diffs.
+    pub fn set_hosts<I>(&self, hosts: I)
+    where
+        I: IntoIterator<Item = (String, Vec<Ipv4Addr>)>,
+    {
+        if let Ok(mut map) = self.records.write() {
+            map.clear();
+            map.insert("localhost".to_string(), vec![Ipv4Addr::LOCALHOST]);
+            for (name, ips) in hosts {
+                let key = normalize_dns_name(&name);
+                if key.is_empty() || ips.is_empty() {
+                    continue;
+                }
+                map.insert(key.clone(), ips.clone());
+                if !key.ends_with(".coral.local") {
+                    map.insert(format!("{key}.coral.local"), ips);
+                }
+            }
+        }
+    }
+
     /// Removes a hostname or alias from the embedded DNS registry.
     pub fn unregister_host(&self, name: &str) {
         let key = normalize_dns_name(name);
@@ -333,46 +358,5 @@ pub fn build_dns_query_packet(tx_id: u16, host: &str, qtype: u16) -> Vec<u8> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn embedded_dns_supports_round_robin_replicas_and_upstream_forwarding() {
-        // 1. Mock upstream DNS server answering `external.test` -> 93.184.216.34
-        let up_sock = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let up_addr = up_sock.local_addr().unwrap();
-        up_sock.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        let up_thread = thread::spawn(move || {
-            let mut buf = [0u8; 512];
-            if let Ok((n, peer)) = up_sock.recv_from(&mut buf) {
-                let mut map = HashMap::new();
-                map.insert("external.test".to_string(), Ipv4Addr::new(93, 184, 216, 34));
-                let lock = RwLock::new(map);
-                if let Some(reply) = handle_dns_packet(&buf[..n], &lock) {
-                    let _ = up_sock.send_to(&reply, peer);
-                }
-            }
-        });
-
-        let srv = EmbeddedDnsServer::start("127.0.0.1:0".parse().unwrap()).unwrap();
-        srv.set_upstream(Some(up_addr));
-        srv.add_host_ip("web", Ipv4Addr::new(10, 89, 1, 2));
-        srv.add_host_ip("web", Ipv4Addr::new(10, 89, 1, 3));
-
-        // 2. Round-robin DNS across scaled replicas (`ANCOUNT == 2`, rotating first IP)
-        let q1 = build_dns_query_packet(0x1111, "web.coral.local", 1);
-        let r1 = srv.answer_query(&q1).unwrap();
-        let r2 = srv.answer_query(&q1).unwrap();
-        assert_eq!(u16::from_be_bytes([r1[6], r1[7]]), 2);
-        assert_eq!(u16::from_be_bytes([r2[6], r2[7]]), 2);
-        // Last 4 bytes of r1 vs r2 differ because order rotated
-        assert_ne!(&r1[r1.len() - 4..], &r2[r2.len() - 4..]);
-
-        // 3. Upstream forwarding for unknown external domain
-        let q_ext = build_dns_query_packet(0x2222, "external.test", 1);
-        let r_ext = srv.answer_query(&q_ext).unwrap();
-        assert_eq!(r_ext[3] & 0x0F, 0);
-        assert_eq!(&r_ext[r_ext.len() - 4..], &[93, 184, 216, 34]);
-        let _ = up_thread.join();
-    }
-}
+#[path = "dns_server_tests.rs"]
+mod tests;

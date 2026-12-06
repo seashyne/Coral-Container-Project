@@ -55,6 +55,8 @@ function updateChrome() {
   } else {
     $("sb-mid").textContent = "";
   }
+
+  if (typeof renderSidebarStorage === "function") renderSidebarStorage();
 }
 
 function setConnected(on, info = null) {
@@ -135,6 +137,7 @@ async function refreshAll(quiet = false) {
     loadImages(quiet),
     loadVolumes(quiet),
     loadPods(quiet),
+    loadDiskUsage(),
   ]);
   updateChrome();
 }

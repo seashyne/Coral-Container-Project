@@ -28,6 +28,26 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.ko, {
   "nav.pods": "파드",
   "nav.application": "애플리케이션",
   "nav.settings": "설정",
+
+  // Sidebar Quick Actions
+  "nav.quickActions": "빠른 작업",
+  "nav.qaRun": "컨테이너 실행",
+  "nav.qaCompose": "Compose 스택",
+  "nav.qaPull": "이미지 가져오기",
+  "nav.qaPrune": "디스크 공간 회수",
+
+  // Sidebar Storage Card
+  "nav.storage": "스토리지",
+  "nav.storageImages": "이미지",
+  "nav.storageContainers": "컨테이너",
+  "nav.storageVolumes": "볼륨",
+  "nav.storageCache": "캐시",
+
+  // Relative time (compact table cells)
+  "time.justNow": "방금",
+  "time.minutesAgo": "{n}분 전",
+  "time.hoursAgo": "{n}시간 전",
+  "time.daysAgo": "{n}일 전",
   "engine.running": "엔진 실행 중",
   "engine.stopped": "엔진 중지됨",
   "engine.connecting": "연결 중…",
@@ -43,11 +63,11 @@ Object.assign(window.CORAL_DESKTOP_LOCALES.ko, {
   "status.connectedMode": "연결됨 · {mode}",
   "status.pulling": "{names} 내려받는 중…",
   "status.summary": "{running} 실행 중 · {images} 이미지",
-  "search.containers": "컨테이너, 스택, 이미지 검색…",
-  "search.images": "설치된 이미지 및 카탈로그 검색…",
-  "search.volumes": "볼륨 및 마운트 검색…",
-  "search.nextgen": "프리셋 및 도구 필터…",
-  "search.pods": "파드 샌드박스 검색…",
+  "search.containers": "컨테이너, 스택 검색…",
+  "search.images": "이미지 검색…",
+  "search.volumes": "볼륨 검색…",
+  "search.nextgen": "프리셋 필터…",
+  "search.pods": "파드 검색…",
   "search.default": "검색…",
   "common.cancel": "취소",
   "common.close": "닫기",

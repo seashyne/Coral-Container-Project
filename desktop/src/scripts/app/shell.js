@@ -44,6 +44,31 @@ document.querySelectorAll(".nav-item").forEach((b) =>
   b.addEventListener("click", () => switchView(b.dataset.view)),
 );
 
+document.querySelectorAll(".qa-btn").forEach((b) =>
+  b.addEventListener("click", () => {
+    // Every quick action needs a live engine — guide the user to connect first.
+    if (!state.connected) {
+      toast(t("engine.connectPromptFirst"), true);
+      return;
+    }
+    switch (b.dataset.qa) {
+      case "run":
+        openRunModal();
+        break;
+      case "compose":
+        openComposeModal();
+        break;
+      case "pull":
+        switchView("images");
+        $("add-image-btn")?.click();
+        break;
+      case "prune":
+        openPruneModal();
+        break;
+    }
+  }),
+);
+
 $("vm-btn").addEventListener("click", () =>
   state.connected ? disconnect() : connect(),
 );

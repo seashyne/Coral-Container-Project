@@ -8,6 +8,11 @@
   gap: 14px;
 }
 
+/* Three compact option fields side by side (sandbox / VM boot parameters) */
+.form-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .form-grid label,
 .field-group {
   display: flex;

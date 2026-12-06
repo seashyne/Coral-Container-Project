@@ -267,19 +267,11 @@ impl OciSpec {
                 uid_mappings,
                 gid_mappings,
                 namespaces,
-                resources: Some(LinuxResources {
-                    memory: Some(LinuxMemory {
-                        limit: Some(128 * 1024 * 1024), // 128 MiB default
-                        reservation: None,
-                        swap: None,
-                    }),
-                    cpu: Some(LinuxCpu {
-                        shares: Some(1024),
-                        quota: Some(100_000),
-                        period: Some(100_000),
-                    }),
-                    pids: Some(LinuxPids { limit: 128 }),
-                }),
+                // No limits unless the caller asks (`-m`, `--cpus`, `--pids-limit`, or a CRI
+                // config). A spec-level default is a trap: on a host with real cgroup delegation
+                // it silently OOM-kills anything bigger than the default, and every caller that
+                // forgot to override it inherited the same number.
+                resources: None,
                 cgroups_path: None,
                 masked_paths: Vec::new(),
                 readonly_paths: Vec::new(),
@@ -351,31 +343,5 @@ impl OciSpec {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::NamedTempFile;
-
-    #[test]
-    fn default_rootless_spec_is_valid_and_roundtrips() {
-        let spec = OciSpec::default_spec(true, 1000, 1000);
-        spec.validate().expect("default rootless spec must be valid");
-        assert!(spec.has_namespace(LinuxNamespaceType::User));
-        assert!(spec.has_namespace(LinuxNamespaceType::Pid));
-
-        let tmp = NamedTempFile::new().unwrap();
-        spec.to_file(tmp.path()).unwrap();
-        let loaded = OciSpec::from_file(tmp.path()).unwrap();
-        assert_eq!(spec, loaded);
-    }
-
-    #[test]
-    fn rejects_relative_cwd_and_empty_args() {
-        let mut spec = OciSpec::default_spec(false, 0, 0);
-        spec.process.as_mut().unwrap().cwd = "relative/path".into();
-        assert!(matches!(spec.validate(), Err(OciError::Validation(_))));
-
-        let mut spec2 = OciSpec::default_spec(false, 0, 0);
-        spec2.process.as_mut().unwrap().args.clear();
-        assert!(matches!(spec2.validate(), Err(OciError::Validation(_))));
-    }
-}
+#[path = "spec_tests.rs"]
+mod tests;

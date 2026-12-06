@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  inline-size: 280px;
+  inline-size: 340px;
   block-size: 30px;
   padding-inline: 10px 6px;
   border-radius: var(--radius-md);
@@ -54,7 +54,7 @@
 }
 
 .gfind:focus-within {
-  inline-size: 380px;
+  inline-size: 460px;
   border-color: var(--accent);
   box-shadow: var(--input-focus-ring);
 }

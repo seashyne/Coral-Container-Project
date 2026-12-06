@@ -43,6 +43,20 @@ pub async fn run_monitor(
     let mut backoff_ms: u64 = 100;
 
     loop {
+        // Bring the network's broker (and its embedded DNS) up before the container execs: the
+        // attach below can only happen once the process exists, and an app that resolves a
+        // sibling during startup would otherwise race it and fall back to a 5s resolver timeout.
+        if crate::net_broker::is_custom_network(&record.network) {
+            let root = cfg.containers_root.clone();
+            let network = record.network.clone();
+            let _ = tokio::task::spawn_blocking(move || {
+                if let Err(err) = crate::net_broker::ensure_broker(&root, &network) {
+                    tracing::debug!(network = %network, error = %err, "network broker pre-start skipped");
+                }
+            })
+            .await;
+        }
+
         let run = tokio::spawn({
             let coral_bin = cfg.coral_bin.clone();
             let runtime_root = cfg.runtime_root.clone();

@@ -1,4 +1,4 @@
-const CACHE = "coral-pwa-v210";
+const CACHE = "coral-pwa-v211";
 const SHELL = ["/", "/app.css", "/api.js", "/app.js", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {

@@ -1,0 +1,86 @@
+/* ==========================================================================
+   Dense Table Cells — keep wide data columns inside the viewport
+   ========================================================================== */
+
+/* Long image references must not push the table wider than the viewport */
+td.img-cell .trunc {
+  display: inline-block;
+  max-inline-size: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* Cells that carry several chips (state badges, published ports) wrap onto
+   extra lines instead of stretching their column past the viewport. */
+td.state-cell,
+td.ports-cell {
+  white-space: normal;
+}
+
+td.state-cell {
+  max-inline-size: 158px;
+}
+
+td.ports-cell {
+  max-inline-size: 132px;
+}
+
+@container (width < 700px) {
+  .responsive-table-wrap table,
+  .responsive-table-wrap thead,
+  .responsive-table-wrap tbody,
+  .responsive-table-wrap tr,
+  .responsive-table-wrap th,
+  .responsive-table-wrap td {
+    display: block;
+  }
+
+  .responsive-table-wrap thead {
+    display: none;
+  }
+
+  .responsive-table-wrap tr {
+    padding: 10px 12px;
+    border-block-end: 1px solid var(--line);
+  }
+
+  .responsive-table-wrap tr:last-child {
+    border-block-end: none;
+  }
+
+  .responsive-table-wrap td {
+    border: none;
+    padding: 4px 0;
+    white-space: normal;
+    text-align: start;
+  }
+
+  /* the sticky action column only makes sense in the grid layout */
+  .responsive-table-wrap th.actions,
+  .responsive-table-wrap td.actions {
+    position: static;
+  }
+
+  .responsive-table-wrap .col-created {
+    display: block;
+  }
+
+  .responsive-table-wrap td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--faint);
+    font-size: var(--fs-small);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .responsive-table-wrap td.actions {
+    inline-size: auto;
+    padding-block-start: 8px;
+  }
+
+  .responsive-table-wrap .acts-row {
+    justify-content: flex-start;
+  }
+}
