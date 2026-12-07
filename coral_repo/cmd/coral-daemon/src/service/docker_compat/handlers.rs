@@ -101,6 +101,7 @@ async fn handle_info(svc: &CoralDaemonService) -> HttpResponse {
             "OSType": "linux",
             "Architecture": std::env::consts::ARCH,
             "ServerVersion": env!("CARGO_PKG_VERSION"),
+            "LiveRestoreEnabled": svc.live_restore_enabled(),
             "SecurityOptions": ["name=seccomp,profile=default-allowlist", "name=landlock", "name=masked-paths", "name=rootless"]
         }),
     )

@@ -15,6 +15,7 @@ mod kubelet_cni;
 mod kubernetes_socket;
 mod udp_portforward_compose;
 mod state_file_atomicity;
+mod live_restore;
 
 use coral_api::image_service_client::ImageServiceClient;
 use coral_api::image_service_server::ImageServiceServer;

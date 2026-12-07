@@ -68,6 +68,9 @@ pub struct CoralDaemonService {
     pub(crate) boot_auto_resume_started: Arc<AtomicBool>,
     /// One-shot guard so the background Auto-GC loop starts at most once per daemon instance.
     pub(crate) auto_gc_started: Arc<AtomicBool>,
+    /// When `true` (default), containers run under detached `coral __monitor` shims so they
+    /// survive `coral-daemon` restarts and upgrades with 0 ms downtime (True Live-Restore).
+    pub(crate) live_restore: Arc<AtomicBool>,
 }
 
 const INPROCESS_STARTUP_GRACE: std::time::Duration = std::time::Duration::from_millis(300);
@@ -132,6 +135,7 @@ impl CoralDaemonService {
             auto_gc_interval_secs: Arc::new(AtomicU64::new(0)),
             boot_auto_resume_started: Arc::new(AtomicBool::new(false)),
             auto_gc_started: Arc::new(AtomicBool::new(false)),
+            live_restore: Arc::new(AtomicBool::new(true)),
         };
         // Boot Auto-Resume and Auto-GC are normally started by `main` once the CRI listeners
         // are bound (see `start_boot_auto_resume`). In-process embedders that serve the
@@ -154,6 +158,16 @@ impl CoralDaemonService {
     pub fn with_cni(mut self, conf_dir: impl Into<PathBuf>, bin_dir: impl Into<PathBuf>) -> Self {
         self.cni = Arc::new(CniPluginChain::new(conf_dir, bin_dir));
         self
+    }
+
+    /// Enables or disables detached shim Live-Restore mode (enabled by default).
+    pub fn with_live_restore(self, enabled: bool) -> Self {
+        self.live_restore.store(enabled, Ordering::SeqCst);
+        self
+    }
+
+    pub(crate) fn live_restore_enabled(&self) -> bool {
+        self.live_restore.load(Ordering::SeqCst)
     }
 
     /// Starts Boot Auto-Resume for `--restart always|unless-stopped` containers.

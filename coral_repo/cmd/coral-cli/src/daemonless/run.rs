@@ -106,6 +106,10 @@ pub fn run_detached(
         config_hash: opts.config_hash.clone(),
         created_at: now_nanos(),
         message: String::new(),
+        log_max_size_bytes: None,
+        log_max_files: None,
+        enable_egress: false,
+        skip_network_broker: false,
     };
 
     let state = monitor_state();

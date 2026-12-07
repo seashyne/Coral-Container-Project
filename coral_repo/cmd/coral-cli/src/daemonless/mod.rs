@@ -73,16 +73,20 @@ pub fn spawn_monitor(id: &str) -> Result<i32> {
 }
 
 /// Runs the supervision loop for `id` (the hidden `coral __monitor` entry point).
-pub fn run_monitor_process(id: &str, root: &Path) -> Result<()> {
+pub fn run_monitor_process(id: &str, root: &Path, runtime_root: Option<&Path>) -> Result<()> {
     let state = FileMonitorState::new(root);
     let record = state
         .load(id)
         .with_context(|| format!("load monitor record for '{id}'"))?;
-    // OCI runtime state lives in a subdirectory so `coral delete` can never remove the
-    // monitor record, bundle, or logs of the container it belongs to.
+    // OCI runtime state lives in a subdirectory by default so `coral delete` can never remove the
+    // monitor record, bundle, or logs of the container it belongs to. When invoked by
+    // `coral-daemon` (live-restore shim), `--runtime-root` points directly at the daemon's
+    // OCI state root so exec/stats/top/pause/kill all read the live container state seamlessly.
     let cfg = coral_monitor::MonitorConfig {
         coral_bin: std::env::current_exe().context("resolve coral executable")?,
-        runtime_root: root.join(id).join("oci"),
+        runtime_root: runtime_root
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| root.join(id).join("oci")),
         containers_root: root.to_path_buf(),
         log_policy: coral_monitor::LogRotationPolicy::default(),
     };

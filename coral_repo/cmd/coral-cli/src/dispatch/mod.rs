@@ -97,7 +97,7 @@ pub(crate) fn dispatch(cli: Cli) -> Result<ExitCode> {
         Commands::Upgrade(args) => nextgen::upgrade(&ctx, args),
         Commands::Generate(args) => generate::generate(&ctx, args),
         Commands::Monitor(args) => {
-            daemonless::run_monitor_process(&args.id, &args.root)?;
+            daemonless::run_monitor_process(&args.id, &args.root, args.runtime_root.as_deref())?;
             Ok(ExitCode::SUCCESS)
         }
         Commands::NetBroker(args) => {

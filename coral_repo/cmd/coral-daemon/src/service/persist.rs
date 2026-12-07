@@ -1,12 +1,14 @@
 //! Persistent JSON state store (`<state_dir>/daemon-state.json`) for `coral-daemon`
 //! sandboxes, containers, restart policies, and health status across daemon restarts.
 
+use super::supervisor::live_restore::monitors_root;
 use super::{DaemonStore, ManagedContainer, SandboxRecord};
 use coral_api::{
     ContainerConfig, ContainerMetadata, ContainerState as CriContainerState, ImageSpec, KeyValue,
     LinuxContainerConfig, LinuxContainerResources, PodSandboxConfig, PodSandboxMetadata,
     PodSandboxState,
 };
+use coral_monitor::state::{FileMonitorState, pid_alive};
 use coral_runtime::store::{StateStore, is_process_alive};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -113,6 +115,7 @@ pub(crate) fn load_persisted_store(state_dir: &Path, runtime_root: &Path, store:
     }
 
     let rt_store = StateStore::new(runtime_root);
+    let mon_state = FileMonitorState::new(monitors_root(state_dir));
     // Two cheap syscalls per container used to sit on the daemon's start-up critical path.
     // Hoist the runtime-state directory listing: a container whose state dir is absent cannot
     // have a live PID, so the `kill(pid, 0)` + `/proc/<pid>/stat` probe is skipped entirely.
@@ -124,21 +127,67 @@ pub(crate) fn load_persisted_store(state_dir: &Path, runtime_root: &Path, store:
         })
         .unwrap_or_default();
 
-    for ctr in persisted.containers {
+    for mut ctr in persisted.containers {
         if !ctr.bundle_dir.is_dir() {
             continue;
         }
         let mut state =
             CriContainerState::try_from(ctr.state).unwrap_or(CriContainerState::ContainerExited);
         let mut reason = ctr.reason;
+        let mut message = ctr.message;
+        let mut exit_code = ctr.exit_code;
+        let mut finished_at = ctr.finished_at;
+        let mut restart_count = ctr.restart_count;
+        let mut health_status = ctr.health_status;
+        let mut health_failing_streak = ctr.health_failing_streak;
+
         if state == CriContainerState::ContainerRunning {
-            let alive = known_state_dirs.contains(&ctr.id)
+            let monitor_rec = mon_state.reconcile(&ctr.id);
+            let monitor_alive = monitor_rec.as_ref().is_some_and(|r| {
+                r.monitor_pid.is_some_and(pid_alive) || r.pid.is_some_and(pid_alive)
+            });
+            let oci_alive = known_state_dirs.contains(&ctr.id)
                 && rt_store
                     .load(&ctr.id)
                     .ok()
                     .and_then(|st| st.pid)
                     .is_some_and(is_process_alive);
-            if !alive {
+            if let Some(rec) = monitor_rec {
+                if !rec.ports.is_empty() {
+                    ctr.annotations
+                        .insert("coral.ports".into(), rec.ports.join(","));
+                }
+                if rec.restarts > restart_count {
+                    restart_count = rec.restarts;
+                }
+                if let Some(h) = &rec.health
+                    && h != "exited"
+                    && h != "stopped"
+                {
+                    health_status = h.clone();
+                    ctr.labels.insert("coral.health.status".into(), h.clone());
+                }
+                health_failing_streak = rec.health_fail_streak;
+                if !monitor_alive && !oci_alive {
+                    state = CriContainerState::ContainerExited;
+                    if let Some(code) = rec.exit_code {
+                        exit_code = code;
+                    }
+                    if let Some(fin) = rec.finished_at {
+                        finished_at = fin;
+                    }
+                    if !rec.message.is_empty() {
+                        message = rec.message;
+                    }
+                    if reason.is_empty() {
+                        reason = if exit_code == 0 {
+                            "Completed".into()
+                        } else {
+                            "DaemonRestarted".into()
+                        };
+                    }
+                }
+            } else if !oci_alive {
                 state = CriContainerState::ContainerExited;
                 if reason.is_empty() {
                     reason = "DaemonRestarted".into();
@@ -200,23 +249,23 @@ pub(crate) fn load_persisted_store(state_dir: &Path, runtime_root: &Path, store:
                 state,
                 created_at: ctr.created_at,
                 started_at: ctr.started_at,
-                finished_at: ctr.finished_at,
-                exit_code: ctr.exit_code,
+                finished_at,
+                exit_code,
                 reason,
-                message: ctr.message,
+                message,
                 restart_policy: if ctr.restart_policy.is_empty() {
                     "no".into()
                 } else {
                     ctr.restart_policy
                 },
-                restart_count: ctr.restart_count,
+                restart_count,
                 stopped_by_user: ctr.stopped_by_user,
-                health_status: if ctr.health_status.is_empty() {
+                health_status: if health_status.is_empty() {
                     "none".into()
                 } else {
-                    ctr.health_status
+                    health_status
                 },
-                health_failing_streak: ctr.health_failing_streak,
+                health_failing_streak,
             },
         );
     }

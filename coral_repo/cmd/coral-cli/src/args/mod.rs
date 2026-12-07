@@ -48,13 +48,18 @@ use std::path::PathBuf;
 /// Arguments for the hidden `coral __monitor` entry point.
 #[derive(Debug, Args)]
 pub struct MonitorArgs {
-    /// Container ID owned by the daemonless state root
+    /// Container ID owned by the monitor state root
     #[arg(long)]
     pub id: String,
 
-    /// Daemonless state root (`<root>/<id>/{monitor.json,bundle,logs}`)
+    /// Monitor state root (`<root>/<id>/monitor.json`)
     #[arg(long)]
     pub root: PathBuf,
+
+    /// Optional OCI runtime state root (`<runtime_root>/<id>/state.json`).
+    /// Defaults to `<root>/<id>/oci` when omitted (daemonless mode).
+    #[arg(long)]
+    pub runtime_root: Option<PathBuf>,
 }
 
 /// Arguments for the hidden `coral __net-broker` entry point.

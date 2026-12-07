@@ -40,13 +40,24 @@ pub async fn run_monitor(
     let policy = RestartPolicy::parse(&record.restart_policy);
     let health = HealthConfig::from_spec(&OciSpec::from_file(record.bundle.join("config.json")).ok());
     let mut restarts = record.restarts;
-    let mut backoff_ms: u64 = 100;
+    let mut backoff_ms: u64 = if record.backoff_ms > 0 {
+        record.backoff_ms
+    } else {
+        100
+    };
+    let mut effective_log_policy = cfg.log_policy;
+    if let Some(max_bytes) = record.log_max_size_bytes {
+        effective_log_policy.max_size_bytes = max_bytes;
+    }
+    if let Some(max_files) = record.log_max_files {
+        effective_log_policy.max_files = max_files;
+    }
 
     loop {
         // Bring the network's broker (and its embedded DNS) up before the container execs: the
         // attach below can only happen once the process exists, and an app that resolves a
         // sibling during startup would otherwise race it and fall back to a 5s resolver timeout.
-        if crate::net_broker::is_custom_network(&record.network) {
+        if !record.skip_network_broker && crate::net_broker::is_custom_network(&record.network) {
             let root = cfg.containers_root.clone();
             let network = record.network.clone();
             let _ = tokio::task::spawn_blocking(move || {
@@ -63,7 +74,6 @@ pub async fn run_monitor(
             let bundle = record.bundle.clone();
             let run_id = id.clone();
             let log_path = record.log_path.clone();
-            let log_policy = cfg.log_policy;
             async move {
                 run_container_streaming_logs(
                     &coral_bin,
@@ -71,19 +81,28 @@ pub async fn run_monitor(
                     &bundle,
                     &run_id,
                     &log_path,
-                    log_policy,
+                    effective_log_policy,
                 )
                 .await
             }
         });
 
-        let pid = wait_for_container_pid(&cfg.runtime_root, &id, Duration::from_secs(5)).await;
+        let pid = wait_for_container_pid(&cfg.runtime_root, &id, &run, Duration::from_secs(5)).await;
         let network_lease = attach_to_network(&record, &cfg, pid).await;
+        let egress_guard = if record.enable_egress
+            && let Some(c_pid) = pid
+            && coral_net::detect_egress_backend().is_some()
+        {
+            coral_net::RootlessEgressGuard::attach_best_effort(c_pid)
+        } else {
+            None
+        };
         // A container that is up but has no working host port looks healthy and is not: fail the
         // start instead of running unreachable (matches the daemon, which also errors out).
         let proxies = match start_port_proxies(&record, &cfg, pid.is_some()) {
             Ok(proxies) => proxies,
             Err(err) => {
+                drop(egress_guard);
                 if let Some(pid) = pid {
                     unsafe { libc::kill(pid, libc::SIGKILL) };
                 }
@@ -135,6 +154,7 @@ pub async fn run_monitor(
             task.abort();
         }
         drop(proxies);
+        drop(egress_guard);
         drop(network_lease);
 
         let stopped = state.should_stop(&id);
@@ -191,12 +211,20 @@ fn spawn_stop_watcher(state: FileMonitorState, id: String) -> JoinHandle<()> {
     })
 }
 
-async fn wait_for_container_pid(root: &PathBuf, id: &str, timeout: Duration) -> Option<i32> {
+async fn wait_for_container_pid<T>(
+    root: &PathBuf,
+    id: &str,
+    run: &JoinHandle<T>,
+    timeout: Duration,
+) -> Option<i32> {
     let store = coral_runtime::StateStore::new(root);
     let deadline = tokio::time::Instant::now() + timeout;
     while tokio::time::Instant::now() < deadline {
         if let Ok(Some(pid)) = store.load(id).map(|st| st.pid) {
             return Some(pid);
+        }
+        if run.is_finished() {
+            return store.load(id).ok().and_then(|st| st.pid);
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -242,7 +270,7 @@ async fn attach_to_network(
     pid: Option<i32>,
 ) -> Option<NetworkLease> {
     let pid = pid?;
-    if !crate::net_broker::is_custom_network(&record.network) {
+    if record.skip_network_broker || !crate::net_broker::is_custom_network(&record.network) {
         return None;
     }
     let root = cfg.containers_root.clone();

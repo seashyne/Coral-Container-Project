@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${1:-2.11.2}"
+VERSION="${1:-2.12.0}"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 OUT_DIR="$REPO_DIR/target/packages"
 STAGE="$(mktemp -d)"
@@ -35,6 +35,7 @@ Type=simple
 # install works without any drop-in. Override them with a user drop-in in
 # ~/.config/systemd/user/coral-daemon.service.d/override.conf.
 ExecStart=/usr/bin/coral-daemon --listen 127.0.0.1:50051 --coral-bin /usr/bin/coral --state-dir %h/.local/state/coral/daemon --images-dir %h/.local/state/coral/images
+KillMode=process
 Restart=on-failure
 RestartSec=2
 Environment=RUST_LOG=info

@@ -30,7 +30,7 @@ esac
 if [[ -z "$VERSION" ]]; then
   VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
     | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || true)"
-  VERSION="${VERSION:-v2.11.2}"
+  VERSION="${VERSION:-v2.12.0}"
 fi
 
 TARBALL="coral-${VERSION}-linux-${ARCH}.tar.gz"
@@ -89,6 +89,7 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=${BIN_DIR}/coral-daemon --listen 127.0.0.1:50051 --coral-bin ${BIN_DIR}/coral --state-dir ${STATE_DIR}/daemon --images-dir ${IMAGES_DIR} --default-rootfs ${ALPINE_DEST}
+KillMode=process
 Restart=on-failure
 RestartSec=2
 Environment=RUST_LOG=info

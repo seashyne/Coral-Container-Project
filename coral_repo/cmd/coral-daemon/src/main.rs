@@ -99,6 +99,10 @@ struct Args {
     /// Optional HTTP webhook URL notified when a container crashes (Discord/Slack/ntfy JSON)
     #[arg(long, env = "CORAL_ALERT_WEBHOOK")]
     alert_webhook: Option<String>,
+
+    /// Disable detached per-container Live-Restore shims (use legacy in-process supervision)
+    #[arg(long, default_value_t = false)]
+    no_live_restore: bool,
 }
 
 #[tokio::main]
@@ -143,7 +147,8 @@ async fn main() -> Result<()> {
         args.log_max_files,
     )
     .with_auto_gc(args.auto_gc_interval_secs)
-    .with_alert_webhook(args.alert_webhook);
+    .with_alert_webhook(args.alert_webhook)
+    .with_live_restore(!args.no_live_restore);
     let (shutdown_tx, mut shutdown_rx_tcp) = watch::channel(false);
     let mut shutdown_rx_uds = shutdown_tx.subscribe();
     let shutdown_rx_metrics = shutdown_tx.subscribe();

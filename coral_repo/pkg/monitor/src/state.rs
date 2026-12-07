@@ -60,6 +60,18 @@ pub struct MonitorRecord {
     pub created_at: i64,
     #[serde(default)]
     pub message: String,
+    /// Optional per-container log rotation byte cap (`Some(0)` disables rotation).
+    #[serde(default)]
+    pub log_max_size_bytes: Option<u64>,
+    /// Optional per-container rotated log file archive count.
+    #[serde(default)]
+    pub log_max_files: Option<usize>,
+    /// Attach rootless bridge internet egress (`slirp4netns`/`passt`) inside the monitor.
+    #[serde(default)]
+    pub enable_egress: bool,
+    /// Skip daemonless `coral __net-broker` management (used when `coral-daemon` owns vswitch).
+    #[serde(default)]
+    pub skip_network_broker: bool,
 }
 
 impl MonitorRecord {
@@ -258,6 +270,10 @@ mod tests {
             config_hash: None,
             created_at: now_nanos(),
             message: String::new(),
+            log_max_size_bytes: None,
+            log_max_files: None,
+            enable_egress: false,
+            skip_network_broker: false,
         }
     }
 
